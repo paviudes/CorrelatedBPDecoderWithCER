@@ -13,7 +13,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
 
     Example run command:
     ```sh
-    julia --project="./../" neural_bp_experiments.jl --workdir ./../data --codename hamming --n_hidden_layers 5 --correlation_strengths_file correlation_strengths.txt --train training_errors.txt --test testing_errors.txt --hyperparams default_hyperparams.json
+    julia --project="./../" neural_bp_experiments.jl --workdir ./../data --codename hamming --n_hidden_layers 5 --cer_data correlation_strengths.txt --train training_errors.txt --test testing_errors.txt --hyperparams default_hyperparams.json
     ```
     """
 
@@ -21,7 +21,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     if length(ARGS) == 0
         println("No command-line arguments provided. Please provide the necessary arguments to run the experiment.")
         println("Example run command:")
-        println("julia --project=\"./../\" neural_bp_experiments.jl --workdir ./../data --codename hamming --n_hidden_layers 5 --correlation_strengths_file correlation_strengths.txt --train training_errors.txt --test testing_errors.txt --hyperparams default_hyperparams.json")
+        println("julia --project=\"./../\" neural_bp_experiments.jl --workdir ./../data --codename hamming --n_hidden_layers 5 --cer_data correlation_strengths.txt --train training_errors.txt --test testing_errors.txt --hyperparams default_hyperparams.json")
         exit(1)
     end
 
@@ -39,9 +39,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     prefix = "$(work_dir)/$(args_dict["codename"])"
     parity_check_matrix_file = "$(prefix)/code/HZ.txt"
     logicals_file = "$(prefix)/code/LZ.txt"
-    # ArgParse keys this on the first long name, so `--correlation_strengths_file`
-    # (still accepted as a deprecated alias) also lands here.
-    cer_data_file = "$(prefix)/correlated_weights/$(args_dict["cer_data"])"
+    cer_data_file::String = "$(prefix)/correlated_weights/$(args_dict["cer_data"])"
     training_errors_file = "$(prefix)/training_data/$(args_dict["train"])"
     n_hidden_layers = args_dict["n_hidden_layers"]
     n_samples = args_dict["n_samples"]
@@ -81,8 +79,8 @@ if abspath(PROGRAM_FILE) == @__FILE__
     # Optional free-form tag appended to the results AND model filenames, so a
     # hyperparameter sweep (which varies only e.g. `check_node`) doesn't
     # have every point overwrite the same files. Set `run_tag` in the
-    # hyperparameters TOML; empty (default) reproduces the old names exactly.
-    run_tag = String(get(hyperparams, "run_tag", ""))
+    # hyperparameters TOML; empty by default.
+    run_tag::String = String(get(hyperparams, "run_tag", ""))
 
     # Cap on |initial LLR| (0 = disabled). Equalises the gradient conditioning
     # between the CER (LLR ~ 5.4) and no-CER (2.2) arms so the correlation
@@ -361,24 +359,24 @@ julia --project="./../" neural_bp_experiments.jl \
   --codename 72q_BB_p_0.010_q_0.001_std_0.01_data \
   --n_hidden_layers 100 \
   --hyperparams default_hyperparams.toml \
-  --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_{}.txt \
+  --cer_data correlated_weights_p_0.01_q_0.001_s_{}.txt \
   --train train_ballistic_p_0.01_q_0.001_s_{}.txt \
   --test test_ballistic_p_0.01_q_0.001_s_{}.txt
 ' ::: $(seq 1 56)
 
 To train only without testing, copy paste the following command in the terminal.
-parallel --jobs 6 --bar 'julia --project="./../" neural_bp_experiments.jl --codename 90q_BB_p_0.010_q_0.001_std_0.01_data --n_hidden_layers 100 --hyperparams default_hyperparams.toml --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_{}.txt --train train_ballistic_p_0.01_q_0.001_s_{}.txt' ::: $(seq 1 6)
+parallel --jobs 6 --bar 'julia --project="./../" neural_bp_experiments.jl --codename 90q_BB_p_0.010_q_0.001_std_0.01_data --n_hidden_layers 100 --hyperparams default_hyperparams.toml --cer_data correlated_weights_p_0.01_q_0.001_s_{}.txt --train train_ballistic_p_0.01_q_0.001_s_{}.txt' ::: $(seq 1 6)
 
 To test after training, copy paste the following command in the terminal.
 After using `export USE_GPU="1"`
-parallel --jobs 1 --bar 'julia --project="./../" neural_bp_experiments.jl --codename 72q_BB_p_0.010_q_0.001_std_0.01_data --n_hidden_layers 100 --hyperparams default_hyperparams.toml --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_{}.txt --train train_ballistic_p_0.01_q_0.001_s_{}.txt --test test_ballistic_p_0.01_q_0.001_s_{}.txt' ::: $(seq 1 56)
+parallel --jobs 1 --bar 'julia --project="./../" neural_bp_experiments.jl --codename 72q_BB_p_0.010_q_0.001_std_0.01_data --n_hidden_layers 100 --hyperparams default_hyperparams.toml --cer_data correlated_weights_p_0.01_q_0.001_s_{}.txt --train train_ballistic_p_0.01_q_0.001_s_{}.txt --test test_ballistic_p_0.01_q_0.001_s_{}.txt' ::: $(seq 1 56)
 
 For single runs, copy paste the following command in the terminal.
 julia --project="./../" neural_bp_experiments.jl \
   --codename 90q_BB_p_0.010_q_0.001_std_0.01_data \
   --n_hidden_layers 100 \
   --hyperparams default_hyperparams.toml \
-  --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_1.txt \
+  --cer_data correlated_weights_p_0.01_q_0.001_s_1.txt \
   --train train_ballistic_p_0.01_q_0.001_s_1.txt \
   --test test_ballistic_p_0.01_q_0.001_s_1.txt
 =#

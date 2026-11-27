@@ -20,7 +20,7 @@
 #   julia --project="./../" profile_training.jl \
 #       --codename 72q_BB_p_0.010_q_0.001_std_0.01_data \
 #       --n_hidden_layers 20 \
-#       --correlation_strengths_file correlated_weights_p_0.010_q_0.001_s_1.txt \
+#       --cer_data correlated_weights_p_0.010_q_0.001_s_1.txt \
 #       --train training_errors.txt \
 #       --hyperparams default_hyperparams.json
 #
@@ -43,7 +43,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
         println("  julia --project=\"./../\" profile_training.jl \\")
         println("      --codename 72q_BB_p_0.010_q_0.001_std_0.01_data \\")
         println("      --n_hidden_layers 20 \\")
-        println("      --correlation_strengths_file correlated_weights_p_0.010_q_0.001_s_1.txt \\")
+        println("      --cer_data correlated_weights_p_0.010_q_0.001_s_1.txt \\")
         println("      --train training_errors.txt \\")
         println("      --hyperparams default_hyperparams.json")
         exit(1)
@@ -311,6 +311,6 @@ julia --project="./../" profile_training.jl \
   --n_hidden_layers 20 \
   --n_samples 200 \
   --hyperparams default_hyperparams.toml \
-  --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_1.txt \
+  --cer_data correlated_weights_p_0.01_q_0.001_s_1.txt \
   --train train_ballistic_p_0.01_q_0.001_s_1.txt
 =#

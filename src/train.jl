@@ -207,10 +207,8 @@ end
 function manual_backprop_setting(hyperparameters::Dict, check_node_kind::Int)::Bool
     """
     The `manual_backprop` hyperparameter, validated: it must be a Bool. The
-    hand-written backward pass covers both check nodes (the enriched one since
-    2026-10-19, `backward_enriched_checks!`), so `check_node_kind` no longer
-    restricts it; it stays an argument so every caller states which rule the
-    gradient is for.
+    hand-written backward pass covers both check nodes (the enriched one through
+    `backward_enriched_checks!`); `check_node_kind` must name one of them.
     """
     requested_manual_backprop::Any = get(hyperparameters, "manual_backprop", false)
     if !(requested_manual_backprop isa Bool)

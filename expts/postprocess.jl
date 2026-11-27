@@ -70,17 +70,10 @@ function _scale_symbol(scale_string::AbstractString)::Symbol
     error("scale must be \"log10\" or \"linear\", got \"$(scale_string)\".")
 end
 
-# Output filename for a standard-decoder gather section: canonical key is
-# `output_file`; `output_bposd_file` is accepted as a legacy fallback (the old
-# BP-OSD-only name) so existing panels keep working without edits.
+# Output filename for a standard-decoder gather section.
 function _gather_output_filename(section::AbstractDict, id::String)::String
-    if haskey(section, "output_file")
-        return String(section["output_file"])
-    end
-    if haskey(section, "output_bposd_file")
-        return String(section["output_bposd_file"])
-    end
-    error("[$(id)] missing required key 'output_file' (legacy alias 'output_bposd_file').")
+    output_filename::String = String(_require(section, "output_file", id))
+    return output_filename
 end
 
 # ----------------------------------------------------------------------------
@@ -183,8 +176,8 @@ names in `NEURAL_NAME_COLUMNS`: the arm (the run tag without its underscore —
 `cer`, `nocer` — or, with no run tag, `cer` / `nocer` from the `_no_cer` mark),
 whether the model used CER, and the test and training datasets' p, sigma and
 sample; plus "seed" (`missing` without `_seed_<n>`), which selects files but is
-not added as a column — the CSV has its own. `nothing` for a name in an older
-format (no `sig_`).
+not added as a column — the CSV has its own. `nothing` for a name not of this
+form.
 """
 function neural_results_metadata(file_name::String)::Union{Dict{String, Any}, Nothing}
     name_match::Union{RegexMatch, Nothing} = match(NEURAL_RESULTS_NAME, file_name)
@@ -460,8 +453,7 @@ end
 # the file's own table carries p and the sample but not sigma. `test_pairs` and
 # `test_samples` (TestDatasetSelection, as in neural_gather) narrow the files to
 # those test datasets; a name with no dataset in it is then left out. The output
-# file is REPLACED on every run (it used to be appended to, so a second run
-# doubled it).
+# file is REPLACED on every run.
 function run_standard_gather(section::AbstractDict, id::String, workdir::String)::Nothing
     error_model_text::String = lowercase(strip(String(_require(section, "error_model", id))))
     if !(error_model_text in ("ising", "circuit"))
@@ -644,12 +636,12 @@ end
 # Gather Neural BP results CSVs into one table. Which files: `files` and/or
 # `pattern` (default: every simulation_results_*.csv), then narrowed by the same
 # keys submit.sh writes — train_instance, test_pairs, test_samples, seeds,
-# cer_arms / run_label (NeuralResultsSelection) — read off each file's NAME. Each
-# row gets results_file and, for a (p, sigma, sample) name, the columns
-# NEURAL_NAME_COLUMNS from the name: the arm and the test / training datasets live
-# only there. Rows are stacked with cols = :union (older files lack some columns)
-# and sorted by file name. The output file is REPLACED on every run (it used to be
-# appended to).
+# cer_arms / run_label (NeuralResultsSelection) — read off each file's NAME; a name
+# that is not of the (p, sigma, sample) form is left out, with a warning. Each row
+# gets results_file and the columns NEURAL_NAME_COLUMNS from the name: the arm and
+# the test / training datasets live only there. Rows are stacked with
+# cols = :union (results files written at different times carry different column
+# sets) and sorted by file name. The output file is REPLACED on every run.
 function run_neural_gather(section::AbstractDict, id::String, workdir::String)::Nothing
     codename::String = String(_require(section, "codename", id))
     results_dir::String = joinpath(workdir, codename, "results")
@@ -675,22 +667,19 @@ function run_neural_gather(section::AbstractDict, id::String, workdir::String)::
         metadata::Union{Dict{String, Any}, Nothing} = neural_results_metadata(file_name)
         if metadata === nothing
             push!(unparsed_names, file_name)
-            if !is_open
-                continue    # nothing to select it by
-            end
-        elseif !is_open && !selection_admits(selection, metadata)
+            continue
+        end
+        if !is_open && !selection_admits(selection, metadata)
             n_not_selected += 1
             continue
         end
         results_frame::DataFrame = CSV.read(file_path, DataFrame)
         n_rows::Int = nrow(results_frame)
         name_frame::DataFrame = DataFrame(results_file = fill(file_name, n_rows))
-        if metadata !== nothing
-            for column_name in NEURAL_NAME_COLUMNS
-                name_frame[!, column_name] = fill(metadata[column_name], n_rows)
-            end
-            push!(kept_metadata, metadata)
+        for column_name in NEURAL_NAME_COLUMNS
+            name_frame[!, column_name] = fill(metadata[column_name], n_rows)
         end
+        push!(kept_metadata, metadata)
         push!(frames, hcat(name_frame, results_frame; makeunique = true))
     end
     if !isempty(missing_files)
@@ -698,12 +687,8 @@ function run_neural_gather(section::AbstractDict, id::String, workdir::String)::
               join(missing_files, "\n  ")
     end
     if !isempty(unparsed_names)
-        unparsed_fate::String = "their rows have no arm or dataset columns"
-        if !is_open
-            unparsed_fate = "they are left out, having nothing to select them by"
-        end
-        @warn "[$(id)] $(length(unparsed_names)) file name(s) are not of the (p, sigma, sample) form; " *
-              "$(unparsed_fate):\n  " * join(first(unparsed_names, 5), "\n  ")
+        @warn "[$(id)] $(length(unparsed_names)) file name(s) are not of the (p, sigma, sample) form and " *
+              "are left out:\n  " * join(first(unparsed_names, 5), "\n  ")
     end
     if isempty(frames)
         error("[$(id)] nothing gathered from $(results_dir): $(length(file_names)) candidate file(s), " *
@@ -716,14 +701,11 @@ function run_neural_gather(section::AbstractDict, id::String, workdir::String)::
 
     output_path::String = joinpath(results_dir, String(_require(section, "output_neuralbp_file", id)))
     CSV.write(output_path, gathered_frame)
-    arm_counts_text::String = ""
-    if "arm" in names(gathered_frame)
-        arm_counts::Vector{String} = String[]
-        for arm in sort(unique(collect(skipmissing(gathered_frame.arm))))
-            push!(arm_counts, "$(arm) $(count(isequal(arm), gathered_frame.arm))")
-        end
-        arm_counts_text = " (" * join(arm_counts, ", ") * ")"
+    arm_counts::Vector{String} = String[]
+    for arm in sort(unique(gathered_frame.arm))
+        push!(arm_counts, "$(arm) $(count(isequal(arm), gathered_frame.arm))")
     end
+    arm_counts_text::String = " (" * join(arm_counts, ", ") * ")"
     selection_text::String = ""
     if !is_open
         selection_text = "; $(n_not_selected) outside the selection"

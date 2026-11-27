@@ -53,15 +53,6 @@ while [ $# -gt 0 ]; do
         --local)   LOCAL=1 ;;
         --local=*) LOCAL=1; SMOKE_N="${1#*=}" ;;
         --help|-h) awk 'NR==1 {next} /^#/ {print; next} {exit}' "$0"; exit 0 ;;
-        --settings|--settings=*|--no-edit)
-            echo "$1 is gone (2026-10-27): the sweep file is the one argument, and it is always read" >&2
-            echo "  as written -- there is no editor step:  bash sweep_hyperparams.sh sweeps/<sweep>.toml" >&2
-            exit 2 ;;
-        --collect)
-            echo "--collect is gone (2026-10-27): it parsed the pre-2026-10-09 file names. Compare the" >&2
-            echo "  arms of a finished sweep with" >&2
-            echo "      python3 misc/compare_sweep_arms.py --workdir <codename> --arms <run tag> <run tag> ..." >&2
-            exit 2 ;;
         -*) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
         *)
             if [ -n "$SWEEP_FILE" ]; then

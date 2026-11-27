@@ -17,7 +17,7 @@
 # The directory of the hyperparameter files is `./../data/${codename}/models/` and the one containing the default hyperparameters is `./../data/${codename}/models/default_hyperparams.toml`.
 # We will all the commands, one of each epoch, in parallel using GNU parallel.
 # Step 1: Run only training in parallel for all epochs.
-# parallel --jobs=<number of epochs> --bar 'julia --project="./../" neural_bp_experiments.jl --codename <codename> --n_hidden_layers 50 --hyperparams default_hyperparams_epochs_{}.toml --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_<sample>.txt --train train_ballistic_p_0.01_q_0.001_s_<sample>.txt' ::: $(<list of epochs>)
+# parallel --jobs=<number of epochs> --bar 'julia --project="./../" neural_bp_experiments.jl --codename <codename> --n_hidden_layers 50 --hyperparams default_hyperparams_epochs_{}.toml --cer_data correlated_weights_p_0.01_q_0.001_s_<sample>.txt --train train_ballistic_p_0.01_q_0.001_s_<sample>.txt' ::: $(<list of epochs>)
 # Step 2: After training, set `retrain = false` in all the hyperparameter files to avoid retraining when testing.
 # Step 3: Run the testing for each epoch in serial (not in parallel) to avoid GPU memory issues by running the following command for each epoch:
 
@@ -58,7 +58,7 @@ mkdir -p "./../data/${codename}/cluster"
 commands_file="./../data/${codename}/cluster/sweep_epochs_${timestamp}.txt"
 touch "${commands_file}"
 for n_epochs in "${epochs_list[@]}"; do
-    command="julia --project=\"./../\" neural_bp_experiments.jl --codename ${codename} --n_hidden_layers ${n_hidden_layers} --quiet true --hyperparams hyperparams_epochs_${n_epochs}.toml --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_${sample}.txt --train train_ballistic_p_0.01_q_0.001_s_${sample}.txt"
+    command="julia --project=\"./../\" neural_bp_experiments.jl --codename ${codename} --n_hidden_layers ${n_hidden_layers} --quiet true --hyperparams hyperparams_epochs_${n_epochs}.toml --cer_data correlated_weights_p_0.01_q_0.001_s_${sample}.txt --train train_ballistic_p_0.01_q_0.001_s_${sample}.txt"
     echo "${command}" >> "${commands_file}"
 done
 
@@ -77,7 +77,7 @@ if [ "$use_gpu_for_testing" = true ]; then
     export USE_GPU="1"
     # Run the testing for each epoch in serial (not in parallel) to avoid GPU memory issues.
     for n_epochs in "${epochs_list[@]}"; do
-        julia --project="./../" neural_bp_experiments.jl --codename ${codename} --n_hidden_layers ${n_hidden_layers} --hyperparams hyperparams_epochs_${n_epochs}.toml --correlation_strengths_file correlated_weights_p_0.01_q_0.001_s_${sample}.txt --train train_ballistic_p_0.01_q_0.001_s_${sample}.txt --test test_ballistic_p_0.01_q_0.001_s_${sample}.txt
+        julia --project="./../" neural_bp_experiments.jl --codename ${codename} --n_hidden_layers ${n_hidden_layers} --hyperparams hyperparams_epochs_${n_epochs}.toml --cer_data correlated_weights_p_0.01_q_0.001_s_${sample}.txt --train train_ballistic_p_0.01_q_0.001_s_${sample}.txt --test test_ballistic_p_0.01_q_0.001_s_${sample}.txt
     done
 else
     echo "GPU usage for testing is disabled. Training and testing will be run at once in parallel."

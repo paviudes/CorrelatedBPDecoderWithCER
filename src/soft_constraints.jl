@@ -170,8 +170,8 @@ function logit_from_coupling_scale(coupling_scale::Real)::Float32
                          but not representable, since the logit is ∓Inf. Nudged
                          inside by `COUPLING_SCALE_LINK_MARGIN` and left SILENT:
                          1e-6 is orders of magnitude below any decodable
-                         difference, and warning here would fire on every load of
-                         a weights file that predates the coupling field.
+                         difference, and warning here would fire on every model
+                         built with the default α = 1.
       α < 0 or α > 1     OUT of range, and a statement about the physics that the
                          run cannot honour. Warned about every time.
     """

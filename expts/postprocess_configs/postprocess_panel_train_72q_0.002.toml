@@ -51,7 +51,7 @@ files = [
     "72q_BB_p_0.005_cycles_1_BP+OSD_failure_rates_OSD_E_order_2.txt"
 ]
 # output CSV filename, written into <workdir>/<codename>/results
-output_bposd_file = "decoder_statistics_BP_OSD.csv"
+output_file = "decoder_statistics_BP_OSD.csv"
 
 # ###### Operations on Neural BP results #####################################
 ## Gather multiple per-simulation output CSVs into a single DataFrame
@@ -119,7 +119,7 @@ codenames = ["18q_BB_cycles_1", "72q_BB_cycles_1"]
 # Legend label for each code (same length/order as codenames).
 codename_labels = ["[[18, 4, 4]]", "[[72, 12, 6]]"]
 # The gathered BP-OSD data file: a bare filename inside <workdir>/<codename>/results,
-# i.e. the `output_bposd_file` produced by [standardbp_gather]. Must already exist
+# i.e. the `output_file` produced by [standardbp_gather]. Must already exist
 # for every codename.
 standard_bp_data_file = "decoder_statistics_BP_OSD.csv"
 # Figure title (optional; defaults to "BP-OSD").

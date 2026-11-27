@@ -42,7 +42,6 @@ pattern = "72q_BB_p_*BP+OSD_failure_rates_OSD_E_order_2.txt"
 # samples 1–5 (1–3 at sigma = 0); the Neural BP run was tested on sample 1.
 test_samples = [1]
 # output CSV filename, written into <workdir>/<codename>/results
-# (canonical key is `output_file`; the old name `output_bposd_file` still works)
 output_file = "decoder_statistics_BP_OSD.csv"
 
 # ###### Operations on plain BP (no OSD) results #############################

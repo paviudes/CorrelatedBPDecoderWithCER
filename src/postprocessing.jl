@@ -17,11 +17,8 @@ struct NeuralBPDecoderStatistics
       2. Raw form: pass every field as an already-built Vector (all the same
          length). Used by `vcat`/concat and the `DataFrame` builder below.
 
-    The field names are Neural-BP-specific. The standard-BP counterpart
-    (`StandardBPDecoderStatistics`, in legacy.jl) stored the layer/epoch counts
-    under the standard-BP names `n_iterations_BP`/`rounds_per_BP` and carried a
-    `weight_soft_constraint`; here those are named `n_layers`/`n_epochs` and there
-    is no soft-constraint weight (a standard-BP-only knob).
+    standard_bp_experiments.jl fills the same struct, with its BP iteration count
+    as `n_layers` and `n_epochs = 0`.
     """
     algo::Vector{String} # always "NN" for the Neural BP decoder
     error_model_name::Vector{String} # e.g. "ExplicitErrorModel"
@@ -135,8 +132,8 @@ function record_decoder_statistics(
     Write the decoder statistics to `output_filename` as CSV and return them as a
     DataFrame.
 
-    Works for any decoder-statistics struct (e.g. `NeuralBPDecoderStatistics` or
-    the legacy `StandardBPDecoderStatistics`): the CSV columns are taken from the
+    Works for any decoder-statistics struct (`NeuralBPDecoderStatistics`, which
+    standard_bp_experiments.jl also fills): the CSV columns are taken from the
     struct's own field names, so each decoder writes its own schema.
 
     Deliberately SILENT. This used to `println(JSON.json(stats_dict))` so results
@@ -327,10 +324,13 @@ function collect_standard_decoder_statistics(error_type::Symbol; prefix::String=
                  tag uses the single-parameter `fmt_prob(p)`.
 
     Both branches read the trial count, average, and std straight from the file,
-    so there is no `ntrials` argument. Both return a DataFrame whose schema
-    matches the legacy `StandardBPDecoderStatistics` fields so downstream code can
-    consume standard results interchangeably. Rows with the wrong column count are
-    warned about and skipped. `error_type` must be `:Ising` or `:Circuit`.
+    so there is no `ntrials` argument. Both return a DataFrame with the columns
+    algo, error_model_name, error_model_parameters_description,
+    num_samples_per_error_rate, n_iterations_BP, rounds_per_BP,
+    weight_soft_constraint, num_failures, average_logical_error_rate,
+    std_logical_error_rate and runtime (the iteration, round, weight and runtime
+    columns are zero: the files do not carry them). Rows with the wrong column
+    count are warned about and skipped. `error_type` must be `:Ising` or `:Circuit`.
     """
     if !(error_type in (:Ising, :Circuit))
         throw(ArgumentError("error_type must be :Ising or :Circuit, got $(repr(error_type))."))
@@ -424,9 +424,3 @@ function save_decoder_dataframe(decoder_stats::DataFrame, output_filename::Strin
     CSV.write(output_filename, decoder_stats)
     return output_filename
 end
-
-# NOTE: `StandardBPDecoderStatistics` (the former `DecoderStatistics`),
-# `check_valid_fields_StandardBPDecoderStatistics`, `check_approximate`, and
-# `extract_collected_data` now live in legacy.jl — standard BP is not the current
-# focus, and those are only used by the legacy expts drivers (ballistic_errors.jl,
-# misc/explicit_errors.jl, quantum_BP_test.jl).

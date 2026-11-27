@@ -37,7 +37,7 @@ using StatsPlots
 # (p, q) → filename-tag formatter; the collectors/savers are used by collect.jl.
 using CorrelatedBPDecoderWithCER: fmt_probs, collect_decoder_statistics,
     save_decoder_dataframe, collect_decoder_statistics_correlated,
-    collect_standard_decoder_statistics_correlated
+    collect_standard_decoder_statistics
 
 # Ballistic error-rate curves (avg logical error rate vs. q).
 include("error_rate_curves.jl")

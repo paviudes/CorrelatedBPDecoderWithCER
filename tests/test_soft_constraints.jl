@@ -24,8 +24,7 @@ using DelimitedFiles   # readdlm, for the LX file the coset-failure planting nee
 #      the full GPU forward pass equals the CPU one on an enriched model.
 #   6. The standard ("tanh") path is unchanged: it equals the legacy forward
 #      pass, which knows nothing about the enriched node.
-#   7. The weights file round-trips alpha and stays readable without it; a
-#      model or TOML asking for the removed layer schedule on alpha is refused.
+#   7. The weights file round-trips alpha.
 #   8. The commit rule (first vs last), at the end of the file.
 #   9. (2026-10-19) The per-check kernel `message_check_to_vertex_enriched!`
 #      and its adjoint against Enzyme and finite differences; the Bethe table
@@ -704,7 +703,7 @@ end
     @test forward_pass_with_weights(other_alpha, llrs_batch, syndromes) == current_posteriors
 end
 
-@testset "Weights file round-trips alpha and stays readable without it" begin
+@testset "Weights file round-trips alpha" begin
     base::NeuralBPBase = load_bb_base("enriched", 2)
     bpnn::NachmaniNeuralBP = unit_weight_neuralbp(base; coupling_scale = 0.7f0)
     weights_file::String = tempname() * ".json"
@@ -718,74 +717,11 @@ end
     @test saved_contents["enriched_table"] == "pairwise"
     @test saved_contents["seed"] == 3
 
-    # A file written before the enriched node existed has neither key.
-    legacy_file::String = tempname() * ".json"
-    open(legacy_file, "w") do io
-        JSON.print(io, Dict(
-            "weights_c2v_v2c" => bpnn.weights_c2v_v2c,
-            "weights_llrs" => bpnn.weights_llrs,
-            "weights_c2v_readout" => bpnn.weights_c2v_readout,
-        ))
-    end
-    # Loading it into an enriched model works, defaults alpha to 1, and warns
-    # that the weights were trained under the other rule.
-    loaded_legacy::NachmaniNeuralBP = @test_logs (:warn, r"trained with check_node") load_trained_neuralbp_model(legacy_file, bpnn)
-    @test isapprox(effective_coupling_scale(loaded_legacy), 1.0f0; atol = 1e-5)
     # A pairwise-table model loaded into a Bethe-table model warns about the table.
     bethe_base::NeuralBPBase = bethe_two_check_like_bb_base(base)
     bethe_bpnn::NachmaniNeuralBP = unit_weight_neuralbp(bethe_base; coupling_scale = 0.7f0)
     @test_logs (:warn, r"trained with enriched_table") load_trained_neuralbp_model(weights_file, bethe_bpnn)
     rm(weights_file)
-    rm(legacy_file)
-end
-
-@testset "A model or TOML asking for the removed layer schedule is refused" begin
-    base::NeuralBPBase = load_bb_base("enriched", 2)
-    bpnn::NachmaniNeuralBP = unit_weight_neuralbp(base; coupling_scale = 0.42f0)
-    # Weights files written between 2026-09-22 and 2026-10-11 record the
-    # schedule they were trained with.
-    step_file::String = tempname() * ".json"
-    constant_file::String = tempname() * ".json"
-    for (path, schedule_kind) in ((step_file, "step"), (constant_file, "constant"))
-        open(path, "w") do io
-            JSON.print(io, Dict(
-                "weights_c2v_v2c" => bpnn.weights_c2v_v2c,
-                "weights_llrs" => bpnn.weights_llrs,
-                "weights_c2v_readout" => bpnn.weights_c2v_readout,
-                "coupling_logit" => bpnn.coupling_logit,
-                "coupling_scale" => [effective_coupling_scale(bpnn)],
-                "check_node" => "enriched",
-                "coupling_schedule" => [12.0, 0.9],
-                "coupling_schedule_kind" => schedule_kind,
-            ))
-        end
-    end
-    # A step model used a different alpha in every layer; one alpha cannot
-    # reproduce it.
-    @test_throws ArgumentError load_trained_neuralbp_model(step_file, bpnn)
-    # A constant-schedule model is what the decoder runs: it loads silently and
-    # its stale schedule keys are ignored.
-    loaded::NachmaniNeuralBP = @test_logs load_trained_neuralbp_model(constant_file, bpnn)
-    @test loaded.coupling_logit == bpnn.coupling_logit
-    @test loaded.weights_c2v_v2c == bpnn.weights_c2v_v2c
-    # The weights file this code writes carries no schedule at all.
-    fresh_file::String = tempname() * ".json"
-    save_trained_neuralbp_model(fresh_file, bpnn)
-    @test !any(startswith("coupling_schedule"), keys(JSON.parsefile(fresh_file)))
-    rm(step_file)
-    rm(constant_file)
-    rm(fresh_file)
-
-    # The hyperparameters TOML: "step" is refused; "constant" and the schedule's
-    # other keys, which the sweep generator used to write, are ignored.
-    prefix::String = mktempdir()
-    mkdir(joinpath(prefix, "models"))
-    write(joinpath(prefix, "models", "step.toml"), "coupling_schedule = \"step\"\n")
-    write(joinpath(prefix, "models", "constant.toml"),
-          "coupling_schedule = \"constant\"\ncoupling_schedule_layer_init = 90\ncoupling_schedule_width_init = 3\n")
-    @test_throws ArgumentError parse_hyper_parameters("step.toml"; prefix = prefix)
-    constant_hyperparameters::Dict{String, Any} = parse_hyper_parameters("constant.toml"; prefix = prefix)
-    @test constant_hyperparameters["coupling_schedule"] == "constant"
 end
 
 @testset "Vectorised scoring equals the per-sample reference" begin
@@ -937,8 +873,7 @@ end
     # The endpoints of the CLOSED range are nudged inside rather than sent to
     # +/-Inf: an infinite parameter makes the gradient NaN and would NaN-skip
     # every batch. They are IN range, so the nudge is silent -- alpha = 1 is the
-    # Bayesian value and the default, and every weights file that predates the
-    # coupling field loads with it.
+    # Bayesian value and the default.
     @test isfinite(logit_from_coupling_scale(0.0f0))
     @test isfinite(logit_from_coupling_scale(1.0f0))
     @test coupling_scale_from_logit(logit_from_coupling_scale(0.0f0)) < 1e-5

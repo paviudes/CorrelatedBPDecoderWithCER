@@ -22,10 +22,6 @@
 #
 # Adding an option = a residue function, its derivative, a code below, and one
 # branch in each of `compute_base_loss` and `compute_base_loss_gradient`.
-#
-# `compute_base_loss` was `compute_smooth_loss_from_llrs` in src/loss.jl, moved
-# here unchanged (2026-10-09); that name remains as an alias, so every caller and
-# the Enzyme-differentiated training loss see the identical computation.
 # =============================================================================
 
 # =============================================================================

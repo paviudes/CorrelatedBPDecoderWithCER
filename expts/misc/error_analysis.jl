@@ -459,9 +459,9 @@ if abspath(PROGRAM_FILE) == @__FILE__
         # quantity measured empirically from an error file, and saves the
         # calibration scatter + companion panels. Use the TRAINING errors if you
         # want to know what the model was actually taught.
-        codename                   = "72q_BB_cycles_1"
-        correlation_strengths_file = "correlated_weights/correlated_weights_p_0.0005_s_1.txt"
-        error_patterns_file        = "training_data/train_p_0.0005_s_1.txt"
+        codename                   = "72q_BB_cycles_1_sweep_filtered"
+        correlation_strengths_file = "correlated_weights/correlated_weights_p_0.0007_sig_0.0_s_1.txt"
+        error_patterns_file        = "training_data/train_p_0.0007_sig_0.0_s_1.txt"
 
         analyze_correlations_with_cer_data(
             joinpath(work_dir, codename),

@@ -67,9 +67,10 @@ For each `(p, q)` pair we generate multiple "samples" (independent realisations 
 
 - `CorrelatedBPDecoderWithCER.jl` — top-level module.  Declares `USE_GPU`, `GPU_BACKEND` (`"cuda"` on Linux HPC, `"metal"` on Mac), imports CUDA or Metal conditionally, `include`s all submodules, and exports the public API.
 - `utils.jl` — general helpers.  Owns the canonical **`fmt_probs(p, q) → "p_0.010_q_0.001"`** formatter (zero-padded, max-decimals form).  Also `random_values_around_one`, `safe_log_tanh_split[!]`, `safe_atanh_exp_signed[!]`, `sigmoid`, `binary_entropy`, `binary_entropy_of_sigmoid`, `xor_affine!`, `sparse_multiply!`.
-- `tanner_graph.jl`, `hypergraph_product_code.jl`, `hamming.jl`, `quantum_code.jl` — code / graph structures.
-- `error_model.jl` — `ErrorModel` subtypes: `IIDErrorModel`, `BallisticErrorModel`, `ExplicitErrorModel`, `RandomWalkErrorModel`, `RegenerativeErrorModel`.  Sampling and sweep helpers.
-- `bp_algo.jl` — classic BP: `BPSettings`, `belief_propagation_decoder`, `run_bp`.
+- `tanner_graph.jl`, `hypergraph_product_code.jl`, `hamming.jl` — code / graph structures.  (`quantum_code.jl` — `ClassicalCode`, `QuantumCode` — was removed on 2026-11-03 with `expts/quantum_BP_test.jl`, its only user.)
+- `error_model.jl` — `ErrorModel` subtypes: `BallisticErrorModel` (one-step seed-and-spread defined by a seed vector V and a flip matrix A; `generate_ballistic_noise` draws them from Gaussians; `BallisticErrorModel(directory; …)` keeps them in `error_model.json`, `read_ballistic_error_model(directory)` reopens one; closed-form CER marginals `get_cer_single_qubit_marginals` / `get_cer_two_qubit_marginals`).  The IID, random-walk and regenerative models were removed on 2026-11-03, and `ExplicitErrorModel` with `expts/quantum_BP_test.jl`.  `expts/correlated_error_model_generation.jl` draws training sets from it.  Tests: `tests/test_error_model.jl`.
+- `empirical_cer.jl` — single-qubit error rates and two-qubit couplings J_ij estimated from a (nqubits × nsamples) 0/1 error matrix, as in the `generate_cer_data_bb` notebook.
+- `bp_algo.jl` — classic BP: `BPSettings`, `run_bp` (the standard-BP reference in the tests), `trim_constraints`.  The classical/quantum BP decoders built on `QuantumCode` were removed on 2026-11-03.
 - `neuralbase.jl`, `nachmani.jl` — neural-BP model structs (`NeuralBPBase`, `NeuralBP`, `NachmaniNeuralBP`) plus soft-constraint plumbing and CER data parsing.
 - `forward_pass_weights.jl`, `forward_gpu.jl`, `legacy.jl` — forward pass implementations (weight-aware, GPU, legacy debug).
 - `train.jl` — `train_neuralbp!`, `train_neuralbp_enzyme!`, `train_Nachmani_neuralbp`.  Enzyme is the sole autodiff engine.
@@ -77,7 +78,7 @@ For each `(p, q)` pair we generate multiple "samples" (independent realisations 
 - `loss.jl` — loss functions.  **Loss wraps in sigmoid** (`sigmoid(μ) = 1 / (1 + exp(μ))`, so positive μ ⇒ low error probability) — important to know when reading gradient code.
 - `log_model.jl`, `nbp_weights.jl` — model checkpoint save/load and BP-weight extraction.
 - `postprocessing.jl` — result aggregation.  `DecoderStatistics` struct plus **`collect_decoder_statistics_correlated`** (neural BP) and **`collect_standard_decoder_statistics_correlated`** (BP-OSD baseline).  Uses `fmt_probs` for filename reconstruction.
-- `command_line.jl` — ArgParse setup for the CLI plus `disable_retrain_in_hyperparams` (sed-based helper).
+- `command_line.jl` — ArgParse setup for the Neural BP CLI plus `disable_retrain_in_hyperparams` (sed-based helper).  The BP-driver parser and `generate_runs` went with `quantum_BP_test.jl` on 2026-11-03.
 - `plot.jl` — **NOT** `include`d by the module.  Analysis-only helpers that depend on Plots.jl / StatsPlots.jl.  Used from a REPL on my Mac.  Also referenced by `PlotsForBPDecoder` (see below).
 
 ### Experiment / submission scripts `CorrelatedBPDecoderWithCER/expts/`

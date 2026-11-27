@@ -73,8 +73,9 @@ function collect_results()
     if (isfile(output_csv_file_standard))
         standardbp_results = CSV.read(output_csv_file_standard, DataFrame)
     else
-        standardbp_results = collect_standard_decoder_statistics_correlated(
-            prefix;
+        standardbp_results = collect_standard_decoder_statistics(
+            :Ising;
+            prefix=prefix,
             standard_BP_output_file="72q_BB_BP+OSD_failure_rates_OSD_E_order_2.txt"
         )
         save_decoder_dataframe(standardbp_results, output_csv_file_standard)

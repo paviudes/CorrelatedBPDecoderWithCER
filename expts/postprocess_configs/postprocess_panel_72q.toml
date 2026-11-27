@@ -55,7 +55,6 @@ files = [
     "72q_BB_p_0.005_cycles_1_BP+OSD_failure_rates_OSD_E_order_2.txt"
 ]
 # output CSV filename, written into <workdir>/<codename>/results
-# (canonical key is `output_file`; the old name `output_bposd_file` still works)
 output_file = "72q_BP_OSD.csv"
 
 # ###### Operations on plain BP (no OSD) results #############################

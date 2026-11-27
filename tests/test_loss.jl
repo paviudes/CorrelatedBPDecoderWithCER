@@ -29,25 +29,25 @@ end
     @test smooth_loss(3.0f0) == 1.0f0
 end
 
-@testset "compute_smooth_loss_from_llrs is zero exactly at the right decode" begin
+@testset "compute_base_loss is zero exactly at the right decode" begin
     dual::BitMatrix = two_check_dual()
     # Sample 1: error on bit 1. Sample 2: no error.
     expected::BitMatrix = BitMatrix([1 0; 0 0; 0 0; 0 0])
     # Confident correct decisions: σ(μ) ≈ 1 where the error is (μ ≪ 0), ≈ 0 elsewhere.
     correct::Matrix{Float32} = Float32[-30 30; 30 30; 30 30; 30 30]
-    @test compute_smooth_loss_from_llrs(correct, expected, dual) < 1e-6
+    @test compute_base_loss(correct, expected, dual) < 1e-6
     # Confident WRONG decision on sample 1 (says bit 1 is clean): e + σ(μ) = 1 on
     # bit 1, which breaks check 1 and logical 1 -> two unit penalties for one of
     # two samples.
     wrong::Matrix{Float32} = Float32[30 30; 30 30; 30 30; 30 30]
-    @test isapprox(compute_smooth_loss_from_llrs(wrong, expected, dual), 2.0f0 / 2; atol = 1e-5)
+    @test isapprox(compute_base_loss(wrong, expected, dual), 2.0f0 / 2; atol = 1e-5)
     # Undecided (μ = 0, σ = 0.5 everywhere). Sample 1: e + σ = [1.5, .5, .5, .5],
     # rows give 2.0, 1.0, 2.0 -> penalty 1. Sample 2: every row sums to 1.0 ->
     # penalty 3. Mean over the two samples: 2. Note this is WORSE than the
     # confidently wrong decode above: the penalty is periodic in the residue, so
     # half-decided bits can land on the odd integers where it is maximal.
     undecided::Matrix{Float32} = zeros(Float32, 4, 2)
-    @test isapprox(compute_smooth_loss_from_llrs(undecided, expected, dual), 2.0f0; atol = 1e-5)
+    @test isapprox(compute_base_loss(undecided, expected, dual), 2.0f0; atol = 1e-5)
 end
 
 @testset "softmin_loss interpolates between the mean and the minimum" begin
@@ -404,15 +404,15 @@ end
     posteriors[:, :, 1] .= Float32[30 30; 30 30; 30 30; 30 30]     # confidently wrong
     posteriors[:, :, 2] .= 0.0f0                                    # undecided
     posteriors[:, :, 3] .= Float32[-30 30; 30 30; 30 30; 30 30]     # correct
-    # The default is the sine, so every earlier call is reproduced exactly.
-    @test compute_smooth_loss_from_llrs(posteriors[:, :, 1], expected, dual) ==
-          compute_smooth_loss_from_llrs(posteriors[:, :, 1], expected, dual, BASE_LOSS_SIN_RESIDUE)
+    # The default is the sine.
+    @test compute_base_loss(posteriors[:, :, 1], expected, dual) ==
+          compute_base_loss(posteriors[:, :, 1], expected, dual, BASE_LOSS_SIN_RESIDUE)
     @test base_loss_per_layer(posteriors, expected, dual, 0) ==
           base_loss_per_layer(posteriors, expected, dual, 0, BASE_LOSS_SIN_RESIDUE)
     @test compute_loss(posteriors, expected, dual, 1.0f0, 0) ==
           compute_loss(posteriors, expected, dual, 1.0f0, 0, LOSS_LAYERS_SOFTMIN,
                        DEFAULT_LOSS_LAYER_RAMP_SHARPNESS, BASE_LOSS_SIN_RESIDUE)
-    @test_throws ArgumentError compute_smooth_loss_from_llrs(posteriors[:, :, 1], expected, dual, 7)
+    @test_throws ArgumentError compute_base_loss(posteriors[:, :, 1], expected, dual, 7)
     for residue in (BASE_LOSS_SIN_RESIDUE, BASE_LOSS_SMOOTH)
         per_layer::Vector{Float32} = base_loss_per_layer(posteriors, expected, dual, 0, residue)
         @test per_layer[3] < 1.0f-6          # the correct layer clears both residues
@@ -437,7 +437,7 @@ end
         grad_llrs::Matrix{Float32} = zeros(Float32, 4, 1)
         (_, residue_value) = Enzyme.autodiff(
             Enzyme.ReverseWithPrimal,
-            compute_smooth_loss_from_llrs,
+            compute_base_loss,
             Enzyme.Duplicated(stuck_llrs, grad_llrs),
             Enzyme.Const(stuck_expected),
             Enzyme.Const(dual),

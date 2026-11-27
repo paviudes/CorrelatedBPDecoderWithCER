@@ -162,37 +162,24 @@ function load_trained_neuralbp_model(weights_filename::String, bpnn::NachmaniNeu
     They will be stored in a dictionary with the corresponding keys. The values will be vectorized versions of the weight matrices.
     The function will reconstruct the weight matrices from the vectorized versions and create a NeuralBP model with these weights.
     """
-    # Load the weights from the file
-    weights_data = load_trained_weights(weights_filename)
+    weights_data::Dict{String, Any} = load_trained_weights(weights_filename)
     # Weights trained under one check-node rule are being run under another.
     # Not an error — that is how "does the enriched rule help an already
     # trained model?" is asked — but never silent.
-    recorded_check_node::String = String(get(weights_data, "check_node", "tanh"))
+    recorded_check_node::String = weights_data["check_node"]
     active_check_node::String = check_node_name(bpnn.base.check_node_kind)
     if recorded_check_node != active_check_node
         @warn "load_trained_neuralbp_model: $(weights_filename) was trained with " *
               "check_node = \"$(recorded_check_node)\" but is being loaded into a " *
               "model with check_node = \"$(active_check_node)\"."
     end
-    # Same for the enriched node's table: a file without the key predates the
-    # Bethe table and was trained with the pairwise one.
-    recorded_table::String = String(get(weights_data, "enriched_table", ENRICHED_TABLE_PAIRWISE))
+    # Same for the enriched node's table.
+    recorded_table::String = weights_data["enriched_table"]
     active_table::String = bpnn.base.soft_check_tables.table_kind
     if active_check_node == "enriched" && recorded_table != active_table
         @warn "load_trained_neuralbp_model: $(weights_filename) was trained with " *
               "enriched_table = \"$(recorded_table)\" but is being loaded into a " *
               "model with enriched_table = \"$(active_table)\"."
-    end
-    # A model trained with the layer schedule on α (removed 2026-10-11) used a
-    # different α in every layer; this decoder uses one α for all of them, so
-    # it cannot reproduce that model. Refuse rather than decode it wrongly.
-    recorded_schedule::String = weights_data["coupling_schedule_kind"]
-    if lowercase(strip(recorded_schedule)) != "constant"
-        throw(ArgumentError(
-            "load_trained_neuralbp_model: $(weights_filename) was trained with " *
-            "coupling_schedule = \"$(recorded_schedule)\" (α varying by layer), which " *
-            "was removed on 2026-10-11. The decoder now uses one α for every layer " *
-            "and cannot reproduce this model."))
     end
     # Create a NachmaniNeuralBP model with the loaded weights.
     loaded_bpnn::NachmaniNeuralBP = NachmaniNeuralBP(
@@ -202,13 +189,11 @@ function load_trained_neuralbp_model(weights_filename::String, bpnn::NachmaniNeu
         weights_c2v_readout=weights_data["weights_c2v_readout"],
         coupling_scale=Float32(weights_data["coupling_scale"][1])
     )
-    # Restore the EXACT trained parameter when the file carries it. Rebuilding
-    # from α instead would round-trip through logit(logistic(θ)), which is
-    # lossless only to Float32 precision -- fine for decoding, but a saved and
-    # reloaded model should be bit-identical.
-    if haskey(weights_data, "coupling_logit")
-        loaded_bpnn.coupling_logit .= weights_data["coupling_logit"]
-    end
+    # Restore the EXACT trained parameter. Rebuilding from α instead would
+    # round-trip through logit(logistic(θ)), which is lossless only to Float32
+    # precision -- fine for decoding, but a saved and reloaded model should be
+    # bit-identical.
+    loaded_bpnn.coupling_logit .= weights_data["coupling_logit"]
     return loaded_bpnn
 end
 
@@ -228,11 +213,8 @@ function save_trained_neuralbp_model(
 
     `seed` records the RNG seed the model was trained with, so the file is
     self-describing: the filename already carries `_seed_<n>`, but a file that has
-    been renamed, copied or collected still says how it was produced. Omitted
-    entirely when unset, so an unseeded run writes exactly the JSON it always did.
-
-    `load_trained_weights` reads only the three weight keys into a fresh dict, so
-    the extra key is inert on load and old model files stay readable.
+    been renamed, copied or collected still says how it was produced. Omitted when
+    unset; `load_trained_weights` does not read it.
     """
     # Create a dictionary to store the weights
     weights_data = Dict{String, Any}()
@@ -243,7 +225,7 @@ function save_trained_neuralbp_model(
     # trained under: weights trained with the enriched rule are only meaningful
     # with it, so the file says so.
     # BOTH forms: the logit is the parameter (exact round trip), α is what a
-    # human reads. `load_trained_weights` prefers the logit when present.
+    # human reads. `load_trained_neuralbp_model` restores the logit.
     weights_data["coupling_logit"] = vec(bpnn.coupling_logit)
     weights_data["coupling_scale"] = Float64[effective_coupling_scale(bpnn)]
     weights_data["check_node"] = check_node_name(bpnn.base.check_node_kind)

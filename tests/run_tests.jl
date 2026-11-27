@@ -12,6 +12,9 @@ include("test_sample_selection.jl")
 # The test-time α transfer (coupling_scale_transfer = "alpha_star"). @testsets at
 # include time.
 include("test_coupling_scale_transfer.jl")
+# The ballistic error model (V, A, error_model.json, closed-form CER marginals) and
+# the empirical CER estimators. @testsets at include time.
+include("test_error_model.jl")
 # The hand-written backward pass, one forward rule at a time. @testsets at
 # include time; the GPU testset runs on plain Arrays when no backend is present.
 include("test_backward_pass.jl")

@@ -28,11 +28,8 @@ SWEEP_TEMPLATE="sweeps/template.toml"
 NLAYERS=90
 
 # The keys emit_point writes itself, stripped from the base TOML first so a stale
-# value there can never override a swept one. The keys of the removed loss terms
-# and of the removed layer schedule (coupling_schedule*) are stripped too: the code
-# ignores them now (and refuses a "step" schedule), so a generated file should not
-# carry them.
-GENERATED_KEYS_PATTERN='^[[:space:]]*(retrain|run_tag|use_CER|seed|single_qubit_rescale|require_correlations|check_node|enriched_table|coupling_scale_init|coupling_scale_learnable|coupling_schedule|coupling_schedule_layer_init|coupling_schedule_width_init|coupling_schedule_learnable|manual_backprop|loss_layer_selection|commit_layer_rule|loss_layer_ramp_sharpness|base_loss|training_samples|failure_weight_boundary|warmup_layers|adam_eps|weight_decay|initial_conditions_scale|learning_rate|sparsity_importance|syndrome_gate_threshold|correlation_certainty_threshold|correlation_weight|correlation_importance|certainty_penalty|certainty_hinge_width|certainty_syndrome_gate_threshold|syndrome_gate_mode|syndrome_gate_rate|correlation_form|correlation_agreement_floor|llr_certainty_importance)[[:space:]]*='
+# value there can never override a swept one.
+GENERATED_KEYS_PATTERN='^[[:space:]]*(retrain|run_tag|use_CER|seed|single_qubit_rescale|require_correlations|check_node|enriched_table|coupling_scale_init|coupling_scale_learnable|manual_backprop|loss_layer_selection|commit_layer_rule|loss_layer_ramp_sharpness|base_loss|training_samples|failure_weight_boundary|warmup_layers|adam_eps|weight_decay|initial_conditions_scale|learning_rate)[[:space:]]*='
 
 sweep_value()       { settings_value "$SWEEP_FILE" "$1"; }
 sweep_list()        { settings_list "$SWEEP_FILE" "$1"; }

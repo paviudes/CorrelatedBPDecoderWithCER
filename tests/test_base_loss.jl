@@ -65,16 +65,12 @@ end
     end
 end
 
-@testset "compute_base_loss is the computation it replaced" begin
+@testset "compute_base_loss: the default residue and an unknown one" begin
     Random.seed!(21)
     dual::BitMatrix = base_loss_test_dual()
     posterior::Matrix{Float32} = 3.0f0 .* randn(Float32, 4, 6)
     expected::BitMatrix = bitrand(4, 6)
-    for residue in (BASE_LOSS_SIN_RESIDUE, BASE_LOSS_SMOOTH)
-        @test compute_base_loss(posterior, expected, dual, residue) ==
-              compute_smooth_loss_from_llrs(posterior, expected, dual, residue)
-    end
-    # The default is the sine, as before.
+    # The default is the sine.
     @test compute_base_loss(posterior, expected, dual) == compute_base_loss(posterior, expected, dual, BASE_LOSS_SIN_RESIDUE)
     @test_throws ArgumentError compute_base_loss(posterior, expected, dual, 7)
     @test_throws ArgumentError compute_base_loss_gradient(posterior, expected, dual, 7)

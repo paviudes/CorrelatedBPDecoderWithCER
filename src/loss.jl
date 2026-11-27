@@ -9,33 +9,14 @@
 # training, lets early training average over layers and late training commit to
 # the best one.
 #
-# That is the whole loss. The auxiliary terms that used to sit beside it — a
-# certainty penalty on undecided LLRs, a sparsity prior, and a family of
-# correlation rewards fed by the CER couplings, each behind a detached syndrome
-# gate — were removed on 2026-09-16. Six correlation forms over 1500 training
-# runs never produced a coupling effect through the loss, while the same
-# couplings placed inside the check node's forward pass (src/soft_constraints.jl)
-# cut the classical failure rate in half with nothing trained. The couplings
-# belong in inference; the loss only needs to say what a correct decode is.
+# That is the whole loss. The CER couplings act inside the check node's forward
+# pass (src/soft_constraints.jl), not through the loss: correlation terms in the
+# loss (six forms, ~1500 training runs) never produced a coupling effect. The
+# loss only needs to say what a correct decode is.
 # =============================================================================
 
 # The per-check residue options, their derivatives, `compute_base_loss` and its
-# gradient live in src/base_loss.jl (moved 2026-10-09). This name is kept for the
-# callers below and in the tests; it is the same computation.
-function compute_smooth_loss_from_llrs(
-    posterior_llrs::Matrix{Float32},
-    expected_recoveries::BitMatrix,
-    parity_check_matrix_dual::BitMatrix,
-    base_loss_selection::Int = BASE_LOSS_SIN_RESIDUE
-)::Float32
-    """
-    Alias of `compute_base_loss` (src/base_loss.jl): the batch-mean residue of the
-    total error against [H; L] under the residue `base_loss_selection` names.
-    """
-    average_loss::Float32 = compute_base_loss(
-        posterior_llrs, expected_recoveries, parity_check_matrix_dual, base_loss_selection)
-    return average_loss
-end
+# gradient live in src/base_loss.jl.
 
 function softmin_loss(losses_per_layer::AbstractVector{Float32}, temp::Float32)::Float32
     """
@@ -72,7 +53,7 @@ function base_loss_per_layer(
     base_loss_selection::Int = BASE_LOSS_SIN_RESIDUE
 )::Vector{Float32}
     """
-    `compute_smooth_loss_from_llrs` at every scored layer, i.e. every layer after
+    `compute_base_loss` at every scored layer, i.e. every layer after
     the first `warmup_loss_layers`, in layer order. Shared by the training loss
     and by the per-layer diagnostics so the two can never disagree.
     """
@@ -85,7 +66,7 @@ function base_loss_per_layer(
     losses::Vector{Float32} = zeros(Float32, n_layers - warmup_loss_layers)
     for layer in (warmup_loss_layers + 1):n_layers
         post::Matrix{Float32} = posterior_llrs[:, :, layer]
-        losses[layer - warmup_loss_layers] = compute_smooth_loss_from_llrs(
+        losses[layer - warmup_loss_layers] = compute_base_loss(
             post, expected_recoveries, parity_check_matrix_dual, base_loss_selection)
     end
     return losses

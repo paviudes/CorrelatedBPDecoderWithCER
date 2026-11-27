@@ -1,145 +1,3 @@
-function parse_command_line_args_BP(;prefix="./../data")::Dict{String, Any}
-	"""
-	Parse command-line arguments and return them as a dictionary using `ArgParse`.
-	# Input modes
-		- **File mode**: Provide `errors_filename` as the first argument, followed by 
-		`n_iterations_BP` and `rounds_per_BP`.
-		- **Parameter mode**: Provide three parameters 
-		(`ballistic_per_qubit_error_prob`, `ballistic_neighbour_error_prob`, 
-		`num_error_samples`) followed by `n_iterations_BP` and `rounds_per_BP`.
-	
-	# Compulsory line arguments
-		- `errors_filename::String` (exclusive with error parameters):  
-		Path to file containing precomputed error samples.
-
-		- `ballistic_per_qubit_error_prob::Float64` (positional, parameter mode):  
-		Probability of ballistic error per qubit.
-
-		- `ballistic_neighbour_error_prob::Float64` (positional, parameter mode):  
-		Probability of ballistic error between neighbouring qubits.
-
-		- `num_error_samples::Int` (positional, parameter mode):  
-		Number of error samples to generate.
-
-		- `n_iterations_BP::Int` (positional, required):  
-		Number of iterations of belief propagation to run.
-
-		- `rounds_per_BP::Int` (positional, required):  
-		Number of rounds per BP iteration.
-
-	# Optional keyword arguments
-		- `-- algo::String` (default = `SumProduct`):
-		The BP algorithm to use. Options are `SumProduct` or `MinSum`.
-
-		- `--llr_convergence_threshold::Float64` (default = `1e-6`):  
-		Convergence threshold for log-likelihood ratios.
-
-		- `--llr_confidence_threshold::Float64` (default = `4.0`):  
-		Confidence threshold for log-likelihood ratios.
-
-		- `--weight_soft_constraint::Float64` (default = `0.8`):  
-		Weight applied to soft constraints in BP.
-
-		- `--debug::Bool` (default = `false`):  
-		Enable debug mode with extra diagnostics.
-
-		- `--verbose::Bool` (default = `false`):  
-		Enable verbose logging of BP progress.
-
-	# Examples
-	The script should be run from the folder `expts` as follows:
-	```sh
-	# Run using error file
-	julia --project="./../" quantum_BP_test.jl error_file 50 5
-	# where `./../data/error_file.txt` is a file containing the n-qubit error strings.
-
-	# Run using generated errors
-	julia --project="./../" quantum_BP_test.jl 0.01 0.02 1000 50 5 --llr_convergence_threshold 1e-6
-	"""
-	settings = ArgParseSettings()
-	
-	@add_arg_table! settings begin
-		# Input modes
-		"--errors_filename"
-			help = "Path to file containing precomputed error samples."
-			arg_type = String
-			default = ""
-
-		"--ballistic_per_qubit_error_prob"
-			help = "Probability of an error on each qubit."
-			arg_type = Float64
-			default = -1.0
-
-		"--ballistic_neighbour_error_prob"
-			help = "Probability of an error on neighbouring qubits given that one qubit has an error."
-			arg_type = Float64
-			default = -1.0
-
-		"--num_error_samples"
-			help = "Number of error samples to generate."
-			arg_type = Int
-			default = -1
-		
-		"--algo"
-			help = "The BP algorithm to use. Options are 'SumProduct' or 'MinSum'."
-			arg_type = String
-			default = "SumProduct"
-
-		"--n_iterations_BP"
-			help = "Number of iterations of belief propagation to run."
-			arg_type = Int
-			default = -1
-
-		"--rounds_per_BP"
-			help = "Number of rounds per BP iteration."
-			arg_type = Int
-			default = -1
-
-		"--llr_convergence_threshold"
-			help = "Convergence threshold for log-likelihood ratios."
-			arg_type = Float64
-			default = 1e-6
-
-		"--llr_confidence_threshold"
-			help = "Confidence threshold for log-likelihood ratios."
-			arg_type = Float64
-			default = 4.0
-
-		"--weight_soft_constraint"
-			help = "Weight applied to soft constraints in BP."
-			arg_type = Float64
-			default = 0.8
-
-		"--debug"
-			help = "Enable debug mode."
-			arg_type = Bool
-			default = false
-
-		"--verbose"
-			help = "Enable verbose logging."
-			arg_type = Bool
-			default = false
-	end
-	args_dict = parse_args(settings)
-
-	# Ensure that either errors_filename is provided or error parameters are provided, but not both.
-	if (args_dict["errors_filename"] != "" && (args_dict["ballistic_per_qubit_error_prob"] != -1.0 || args_dict["ballistic_neighbour_error_prob"] != -1.0 || args_dict["num_error_samples"] != -1))
-		throw(ArgumentError("Provide either 'errors_filename' or all three error parameters ('ballistic_per_qubit_error_prob', 'ballistic_neighbour_error_prob', 'num_error_samples'), but not both."))
-	else
-		if (args_dict["errors_filename"] == "")
-			args_dict["read_from_file"] = false
-		else
-			args_dict["read_from_file"] = true
-			# Check if the file exists
-			if !isfile("$(prefix)/$(args_dict["errors_filename"]).txt")
-				throw(ArgumentError("The specified error file '$(prefix)/$(args_dict["errors_filename"]).txt' does not exist."))
-			end
-		end
-	end
-
-	return args_dict
-end
-
 function parse_command_line_args_NN()::Dict{String, Any}
 	"""
 	Parse command-line arguments for Neural BP experiments and return them as a dictionary using `ArgParse`.
@@ -197,14 +55,8 @@ function parse_command_line_args_NN()::Dict{String, Any}
 			help = "Number of samples to use for training. Use all available samples if set to -1."
 			arg_type = Int
 			default = -1
-		"--cer_data", "--correlation_strengths_file"
-			# `--correlation_strengths_file` is kept as a DEPRECATED ALIAS: the file
-			# holds single-qubit marginals as well as pairwise couplings, so the old
-			# name undersold it — but ~180 occurrences across generated command files
-			# and shell scripts still use it, and silently breaking them is worse than
-			# a second name. ArgParse keys the result on the FIRST long name, so this
-			# lands in args_dict["cer_data"].
-			help = "CER data file: single-qubit error rates and two-qubit couplings J_ij, read from <codename>/correlated_weights/. (Formerly --correlation_strengths_file, still accepted.)"
+		"--cer_data"
+			help = "CER data file: single-qubit error rates and two-qubit couplings J_ij, read from <codename>/correlated_weights/."
 			arg_type = String
 			default = "unspecified.txt"
 		"--hyperparams"
@@ -251,37 +103,6 @@ function print_arguments(args_dict::Dict{String, Any}; io::IO=stdout)
 		println(io, "$(key): $(value)")
 	end
 	println(io, "----------------------------------------")
-end
-
-function generate_runs(parameter_ranges::OrderedDict{String, AbstractVector{<:Any}}, commands_file::String="./../expts/run_commands.txt")
-	"""
-	Generate commands for running simulations over a range of error parameters for the given error model.
-	These commands are of the form:
-	julia --project="./../" quantum_BP_test.jl <per_qubit_error_prob> <neighbour_error_prob> <num_error_samples> <n_iterations_BP> <rounds_per_BP> --llr_convergence_threshold <llr_convergence_threshold> --llr_confidence_threshold <llr_confidence_threshold> --weight_soft_constraint <weight_soft_constraint> --debug <debug> --verbose <verbose>
-	"""
-	# Take a catresian product of all the values in the `parameter_ranges` dictionary.
-	parameter_names = collect(keys(parameter_ranges))
-	parameter_values = Iterators.product(collect(values(parameter_ranges))...)
-	
-	run_commands = String[]
-	for param_vals in parameter_values
-		param_dict = Dict{String, Any}()
-		for (i, param_name) in enumerate(parameter_names)
-			param_dict[param_name] = param_vals[i]
-		end
-		command = "julia --project=\"./../\" quantum_BP_test.jl"
-		for (param_name, param_value) in param_dict
-			command *= " --$(param_name) $(param_value)"
-		end
-		push!(run_commands, command)
-	end
-	
-	# Write the commands to the specified file
-	open(commands_file, "w") do io
-		for cmd in run_commands
-			println(io, cmd)
-		end
-	end
 end
 
 import TOML
@@ -352,19 +173,6 @@ function parse_hyper_parameters(hyperparams_file::String=""; prefix::String="./.
         
         # Merge default hyperparameters with those from the file, giving priority to the file values
         updated_hyperparams = merge(default_hyperparams, file_hyperparams)
-
-        # The layer schedule on α was removed on 2026-10-11: α is one value for
-        # every layer. A TOML still asking for "step" would otherwise run with a
-        # constant α under a name that says otherwise, so refuse it. "constant"
-        # (which the sweep generator wrote into every TOML) and the schedule's
-        # other keys are simply ignored.
-        requested_schedule::String = String(get(updated_hyperparams, "coupling_schedule", "constant"))
-        if lowercase(strip(requested_schedule)) != "constant"
-            throw(ArgumentError(
-                "$(hyperparams_file_path): coupling_schedule = \"$(requested_schedule)\" is no longer " *
-                "supported. The layer schedule on α was removed on 2026-10-11; the enriched " *
-                "check node uses one α for every layer. Delete the coupling_schedule* keys."))
-        end
 
         # --- Convert specific keys to Float32 ---
         float32_keys::Vector{String} = ["learning_rate", "max_grad_norm", "weight_decay", "adam_eps", "initial_conditions_scale",

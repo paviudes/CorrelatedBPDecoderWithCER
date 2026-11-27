@@ -48,7 +48,7 @@ julia --project="./../" neural_bp_experiments.jl \
   --n_hidden_layers <n_hidden_layers> \
   --n_epochs <n_epochs> \
   --batch_size <batch_size> \
-  --correlation_strengths_file <correlation_strengths_file> \
+  --cer_data <cer_data_file> \
   --train <training_errors_file> \
   --test <testing_errors_file> \
   --retrain <retrain> \
@@ -62,7 +62,7 @@ julia --project="./../" neural_bp_experiments.jl \
 | `n_hidden_layers` | Int | Number of hidden layers in the Neural BP model. |
 | `n_epochs` | Int | Number of training epochs. |
 | `batch_size` | Int | Batch size for training. |
-| `correlation_strengths_file` | String | File containing correlation strengths (located in `correlated_weights/`). |
+| `cer_data` | String | CER data file: single-qubit error rates and two-qubit couplings (located in `correlated_weights/`). |
 | `use_CER` | Bool | Use correlated-error-rate priors (hyperparameters TOML key, default `true`). Set `false` to ignore `correlated_weights/` even if present: single-qubit priors become p=0.1 and the correlation loss term is dropped. No-CER outputs (results CSVs and model weights) are tagged `_no_cer` so they never overwrite the CER runs. With `use_CER = true`, submission errors out if `correlated_weights/` is missing. |
 | `training_errors_file` | String | File containing training errors (located in `training_data/`). |
 | `testing_errors_file` | String | File containing testing errors (located in `testing_data/`). |

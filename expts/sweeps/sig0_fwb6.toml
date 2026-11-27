@@ -1,0 +1,66 @@
+# =============================================================================
+# sig0_fwb6.toml -- sweep_hyperparams.sh settings: failure_weight_boundary = 6.
+#
+# Why (2026-11-27): on p_0.0015_sig_0.0_s_1 the tanh arm improved monotonically with
+# lambda from 1 to 4 (lr 1e-3, ic 0.1: 2003 / 1961 / 1876 / 1817 per 10^6) and had not
+# levelled off. lambda = 6 pushes the draws further up in raw weight without excluding
+# anything: Poisson(6) over every weight the pool holds puts 6.2 / 8.9 / 29.4 / 29.8 /
+# 25.6% of the draws at raw weight 0-2 / 3 / 4-5 / 6-7 / >= 8 (lambda = 3: 42.3 / 22.4 /
+# 26.9 / 7.2 / 1.2%), and the 10k set holds 5171 distinct patterns (lambda = 3: 3202).
+#
+# POINTS: initial_conditions_scale 0.1 x learning_rate {0.001, 0.01} x
+# failure_weight_boundary 6 = 2 optimizer arms x {tanh, enriched:alpha_star:learn} x
+# seeds 1-3 = 12 trainings, each tested on its own key. Everything else as in
+# sig0_lr_init_fwb.toml, whose ic 0.1 arms at lambda 1-4 (same seeds, same lr) are the
+# controls and stay in the run directory (no misc/cleanup.py on it). lr 1e-3 is the
+# best NBP alone, lr 1e-2 the best with OSD behind it.
+#
+# On Trillium's GPU login node (ssh trillium-gpu.alliancecan.ca, i.e. trig-login01),
+# from expts/ of the repository under $SCRATCH:
+#     module load StdEnv/2023 julia/1.12.5 cuda/12.6
+#     export JULIA_DEPOT_PATH="$SCRATCH/.julia:"
+#     bash misc/precompile_depot.sh          # src/ changed on 2026-11-27
+#     bash sweep_hyperparams.sh sweeps/sig0_fwb6.toml
+# then the two sbatch lines it prints.
+#
+# NAMES: run tags _cer_ic0p1_fwb6_lr<lr> (tanh) and _cer_enr_ic0p1_fwb6_lr<lr>
+# (enriched), after train_p_0.0015_sig_0.0_s_1; nothing already there is replaced.
+#
+# AFTERWARDS, lambda 4 (the best so far) against lambda 6, per node and lr:
+#     for node in _cer_ _cer_enr_; do for lr in 0p001 0p01; do
+#         python3 misc/compare_sweep_arms.py --workdir 72q_BB_cycles_1_sweep_filtered \
+#             --train-key p_0.0015_sig_0.0_s_1 --arms ${node}ic0p1_fwb4_lr${lr} ${node}ic0p1_fwb6_lr${lr}
+#     done; done
+#
+# KEEP EACH ARRAY ON ONE LINE: the generator reads a key with grep | head -1.
+# =============================================================================
+
+cluster          = "trillium"        # clusters/trillium.toml: one H100 (a quarter node) per task
+workdir          = "./../data"
+codename         = "72q_BB_cycles_1_sweep_filtered"
+
+# --- dataset: train on it, test on the same key ------------------------------------
+datasets         = ["p_0.0015_sig_0.0_s_1"]
+ref_datasets     = []
+test_keys        = []                # [] = each model is tested on its own training key only
+
+base_hyperparams = "hyperparams_baseline.toml"
+seeds            = [1, 2, 3]         # the seeds of the lambda 1-4 controls
+
+# --- arms ----------------------------------------------------------------------
+include_nocer    = false
+single_qubit_rescale = 0.1
+check_node_arms  = ["tanh", "enriched:alpha_star:learn"]
+loss_layer_selection = "ramp"
+commit_layer_rule    = "first"
+optimizer_arms   = ["ic0p1_fwb6_lr0p001:initial_conditions_scale=0.1,failure_weight_boundary=6,learning_rate=0.001", "ic0p1_fwb6_lr0p01:initial_conditions_scale=0.1,failure_weight_boundary=6,learning_rate=0.01"]
+
+# --- jobs ------------------------------------------------------------------------
+# TRAINING: 12 points / 3 tasks = 4 per task, one wave of train_jobs = 4 sharing the
+# card; 3 tasks give each card 2 tanh + 2 enriched points. Estimate: 900 s startup +
+# 10 epochs x 300 s = 65 min.
+train_array_tasks = 3
+train_wall_time  = "2:00:00"
+# TESTING: one test at a time per card; 12 tests / 2 tasks = 6 per task.
+test_array_tasks = 2
+test_wall_time   = "1:00:00"

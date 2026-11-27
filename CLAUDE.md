@@ -110,6 +110,34 @@ function print_console_rule(io::IO = Base.stdout)::Nothing
 end
 ```
 
+## All code: no backward compatibility (the user, 2026-11-27)
+
+This is research code with one user. When an option, key, file format or function is
+removed or renamed, delete the old form outright: no "X is gone, use Y" messages, no
+shims, no refusal lists for old keys.
+
+Removed under this rule on 2026-11-27 (none of it run in Julia here; the bash side
+was checked by generating `sweeps/sig0_init_at_bp.toml` and the `--local` smoke test
+with stubs before and after: files, stdout and stderr byte-identical):
+
+- bash: the "is gone" cases for `--settings`/`--no-edit`/`--collect`
+  (sweep_hyperparams.sh) and `--layers` (run_local.sh) -- now unknown options;
+  `removed_key_note` (hp_sweep/read_settings.sh) -- a removed key is an unknown key;
+  the removed loss terms' and the layer schedule's keys in the generator's strip
+  lists (hp_sweep/sweep.sh, local_smoke.sh).
+- Julia: the `--correlation_strengths_file` alias of `--cer_data` (every script and
+  command list now says `--cer_data`); the `coupling_schedule = "step"` refusal
+  (parse_hyper_parameters) and the weights-file schedule refusal; the defaults that
+  let a weights JSON without `coupling_scale`, `coupling_logit`, `check_node` or
+  `enriched_table` load (`load_trained_weights` now requires all of them, so the
+  September run directories' models, which have no `enriched_table`, no longer load);
+  the `compute_smooth_loss_from_llrs` alias of `compute_base_loss`;
+  `collect_standard_decoder_statistics_correlated` (legacy.jl, PlotsForBPDecoder now
+  calls `collect_standard_decoder_statistics(:Ising; …)`); batch_run.jl's notes on
+  old settings keys; postprocess.jl's `output_bposd_file` (every panel says
+  `output_file`) and the rows it kept for result names without `sig_`; comments
+  narrating removed code.
+
 ---
 
 ## Cluster notes (Narval)
@@ -165,7 +193,8 @@ end
     kernel compilation once, each test set parsed once); a binary copy of each test
     set.
   - **The network is fixed at 90 layers** in the generator (`NLAYERS=90`); a settings
-    file naming another `n_hidden_layers` is refused. `run_local.sh` lost `--layers`.
+    file with `n_hidden_layers` is refused (an unknown key). `run_local.sh` has no
+    `--layers`.
   - One wave of `train_jobs = 4` points sharing an A100 took ~12 min for 5 tanh
     epochs (2026-10-15, 720 s) and ~25 min with 2 enriched + 2 tanh points (2026-10-19,
     1500 s); the test job used 21–27 min of its 4 h. Each point prints `Training: N
@@ -341,10 +370,12 @@ end
   coupling effect through the loss, while the couplings inside the check node
   (below) halve the classical failure rate with nothing trained.
 - The only annealed hyperparameter is `loss_layer_temperature`; `warmup_layers`
-  drops the first layers from scoring. TOML keys for the removed terms are ignored
-  if present in an old file.
-- Sweep tags are now `_hp<cer|nocer>[_cnenr<alpha><F|L>]`; the collector still
-  parses the legacy `_sp/_lam/_tau/...` scheme for old results directories.
+  drops the first layers from scoring. Nothing reads the removed terms' TOML keys
+  (`parse_hyper_parameters` merges a file over the defaults and never validates
+  keys), and since 2026-11-27 the sweep generator no longer strips them either: a
+  base TOML that still holds them passes them into every point TOML, where they
+  are ignored. The three September run directories' base TOMLs do
+  (72q_BB_cycles_1_soft_constraints, _soft_constraints_lr_0.01, _spread_comparison).
 - `expts/misc/{sweep_correlation_weight,sweep_gate_cer,sweep_lambda,sweep_h2_checks}.sh`,
   `collect_{lambda,gate_cer}.jl`, `summarize_cer_sweep.jl` drove the removed terms
   and are obsolete.
@@ -374,8 +405,7 @@ end
   0.72 / 0.73), the push coming from c2→v5 (−1.96, −2.41 at iterations 2–3; tanh 0.00,
   −1.13). α = 0 reproduces tanh exactly.
 - Tests: `tests/test_soft_constraints.jl` (tables, α = 0 ≡ tanh, brute-force posterior,
-  Enzyme gradients, CPU ≡ GPU, tanh path unchanged, weights-file round trip, refusal
-  of the removed layer schedule).
+  Enzyme gradients, CPU ≡ GPU, tanh path unchanged, weights-file round trip).
 - **Known limit of the GPU kernel** (`apply_enriched_checks_gpu`, testing only; noted
   2026-10-13, not fixed): it stabilises with ONE maximum per (check, sample), and
   each target's two class sums still contain the target's own factor. A huge
@@ -546,20 +576,38 @@ Checked on `p_0.0015_sig_0.0015_s_1`: H_Z, the CER file, and the 1e6-sample trai
     **four `Duplicated` arguments, then the five `Const`s**. `NachmaniNeuralBP` lost the
     field (positional constructor: base, three weight vectors, `coupling_logit`);
     `LossAndGradients` lost it too; `GPUState.coupling_scale` is a scalar.
-  - Old inputs: a TOML with `coupling_schedule = "step"` is refused by
-    `parse_hyper_parameters`; `"constant"` and the `coupling_schedule_*` keys are
-    ignored (the sweep generator strips them). A weights JSON with
-    `coupling_schedule_kind = "step"` is refused by `load_trained_neuralbp_model`; one
-    with `"constant"` loads as before. New weights files, results CSVs and debug logs
-    carry no schedule fields (the collector stacks CSVs with `cols = :union`).
+  - Old inputs: since 2026-11-27 nothing reads or refuses the schedule. A TOML's
+    `coupling_schedule*` keys are ignored like any other unread key, and a weights
+    JSON's `coupling_schedule_kind` is not read (a "step" model would load and decode
+    with one α). Weights files, results CSVs and debug logs carry no schedule fields
+    (the collector stacks CSVs with `cols = :union`).
   - Sweep spec: `enriched:<α>:<fixed|learn>`; a spec with more fields is refused.
   - **Left as is (decided 2026-10-12):** the old Float64 classical-BP stack
-    (`bp_algo.jl`, `tanner_graph.jl`, `quantum_code.jl`; drivers `quantum_BP_test.jl`,
-    `ballistic_errors.jl`, `misc/explicit_errors.jl`) has its own correlation rule:
-    one degree-2 soft check per correlated pair, appended to H, message
-    `2 atanh(tanh(J) tanh(m/2))` with `J = ½ log(w/(1−w))`, `w = weight_soft_constraint`.
-    Its plain path, `run_bp(…, n_checks + 1, …)`, is the standard-BP reference in
-    `test_forward.jl` and `test_bp_algo.jl`.
+    (`bp_algo.jl`, `tanner_graph.jl`) has its own correlation rule: one degree-2 soft
+    check per correlated pair, appended to H, message `2 atanh(tanh(J) tanh(m/2))`
+    with `J = ½ log(w/(1−w))`, `w = weight_soft_constraint`. Its plain path,
+    `run_bp(…, n_checks + 1, …)`, is the standard-BP reference in `test_forward.jl` and
+    `test_bp_algo.jl`. **Its drivers were removed on 2026-11-03** (the user: obsolete):
+    `expts/quantum_BP_test.jl`, the two files only it included (`expts/ballistic_errors.jl`,
+    `expts/misc/explicit_errors.jl`), and the package code only they used —
+    `src/quantum_code.jl` (`ClassicalCode`, `QuantumCode`, their syndrome/print/validity
+    functions), `quantum_belief_propagation_decoder` and `classical_belief_propagation_decoder`
+    (its only caller) with `print_bp_settings` and `compute_probabilities_from_llrs`
+    (bp_algo.jl), `parse_command_line_args_BP` and `generate_runs` (command_line.jl; the
+    latter wrote quantum_BP_test.jl commands), `StandardBPDecoderStatistics`,
+    `check_valid_fields_StandardBPDecoderStatistics`, `check_approximate` and
+    `extract_collected_data` (legacy.jl), `ExplicitErrorModel` and `join_error_components`
+    (error_model.jl), and exports of names that no longer existed (`measure_syndrome`,
+    `print_code_info`, `belief_propagation_decoder`). Kept because something else uses
+    them: `run_bp`, `TannerGraph`, `trim_constraints` (tests); `BPSettings`,
+    `save/load_bp_settings`, `is_decoder_failure`, `generate_Hamming_Parity_Check_Matrix`
+    (`expts/classical_BP_test.jl`, itself broken: it calls `run_bp` with a signature
+    that no longer exists); `separate_error_components` (the ballistic data generator).
+    Unreferenced before and after: `get_hypergraph_product_code_H` and `print_arguments`
+    (only commented-out calls in quantum_BP_test.jl). The string "ExplicitErrorModel"
+    is still the `error_model_name` label written into results CSVs (a label, not the
+    type). The deletion left a stale `.git/index.lock` once (`git rm` cannot unlink in
+    the sandbox before file deletion is allowed); delete with plain `rm` after allowing.
 - `check_training_health.sh <codename> [tag]` reports completed epochs per arm (an
   epoch with 6 non-finite gradients is **rolled back**, weights and Adam state) and
   weight sd (~0.058 = never moved). Arm comparisons are only meaningful when
@@ -1206,8 +1254,8 @@ means here:
   last layer, 1/n, or w_t/Σw.
 - **`src/base_loss.jl`** holds the residue options as (g, g′) pairs —
   `sine_residue_loss`/`sine_residue_derivative`, `smooth_loss`/`smooth_loss_derivative`
-  — plus `compute_base_loss` (moved verbatim from loss.jl; `compute_smooth_loss_from_llrs`
-  is now its alias, so the Enzyme path is the identical computation) and
+  — plus `compute_base_loss` (moved verbatim from loss.jl, where it was
+  `compute_smooth_loss_from_llrs`; that alias was removed on 2026-11-27) and
   `compute_base_loss_gradient` = (1/N) σ′(μ) ⊙ H⊥ᵀ g′(x). Adding an option = a g, a
   g′, a code, and one branch in each of the two wrappers.
 - **Numerical forms, chosen to match Enzyme where it matters.** The forward's
@@ -1470,7 +1518,7 @@ The general-purpose driver for the `72q_BB_cycles_1_sweep` data (8 p × sigma �
   sigma 0 → `sig_0.0` (`python_float_text`); a typed 2 × 0.0007 is `0.0014`, as in the
   file names. Every input file is checked before anything is written. Old keys
   (`train_pair`, `train_sample`, `test_sample`, `train_p`, `test_pvals`, `pvals`, …) are
-  refused with the new format in the message.
+  refused as unknown keys (with no note since 2026-11-27).
 - Array layout (2026-10-20): tasks = cld(commands, commands per task), so no task is
   left empty (1040 tests at 18 per task are 58 tasks, not 60 with two idle cards).
 - Arms: `cer_arms = ["cer", "nocer"]`, each from a copy of the base hyperparameters
@@ -1622,8 +1670,9 @@ The general-purpose driver for the `72q_BB_cycles_1_sweep` data (8 p × sigma �
   `use_CER`, run tag or sigma column. `neural_gather` adds `results_file`, `arm`
   (`cer` / `nocer`: the run tag without its underscore), `use_CER`, `run_tag`,
   `test_key`, `test_p`, `test_sigma`, `test_sample`, `train_key`, `train_p`,
-  `train_sigma`, `train_sample` from `NEURAL_RESULTS_NAME`; a name in an older format
-  (no `sig_`) keeps its row without them, with a warning. The reference tables
+  `train_sigma`, `train_sample` from `NEURAL_RESULTS_NAME`; a name not of that form
+  (no `sig_`) is left out, with a warning (it kept its row without them until
+  2026-11-27). The reference tables
   (`72q_BB_<key>_BP_failure_rates.txt`, `72q_BB_<key>BP+OSD_failure_rates_OSD_E_order_2.txt`)
   hold `p sample failures trials LER stderr` but not sigma, so the standard gathers add
   `decoder`, `test_key`, `test_p`, `test_sigma`, `test_sample` from the name, set the
@@ -2475,6 +2524,203 @@ i.e. every weight 1 (float64 mirror, α* = 0.4875 for enriched): tanh 2024 (809 
   probe2.py (mirror probes), cascade_osd.py; mirror and probe outputs in
   mirror_results.txt / probe_results.txt.
 
+#### Measured 2026-11-03: OSD on the NBP's OWN soft output, p_0.0015_sig_0.0_s_1
+
+The user's idea: run OSD-0 after the NBP so every shot ends syndrome-valid. Unlike the
+fallback above (BP+OSD-CS10 run from scratch, with its own BP), OSD here is ordered by
+the NBP's posterior. A shot the NBP clears at some layer is committed there (a wrong
+coset stays a failure: the NBP's coset count is the floor); the rest go to
+`numpy_bposd.osd_correction` (candidate weight Σ log(1/p) of the NBP's priors, as
+BP+OSD), ordered by the layer-90 posterior or by the posterior AVERAGED over layers
+1–90. Mirror forward (all 57 tanh models scored here reproduce the Julia counts: largest
+difference 0.56%, median 0.03%, coset counts equal). References (NBP priors, 90 it):
+BP+OSD-0 1461, BP+OSD-CS10 1383.
+
+- **Ordered by the last layer it does little**: tanh arms 1375–2147 (best lr 1e-3 λ 4,
+  1375 ≈ BP+OSD-CS10); the untrained tanh decoder gives 1459, i.e. BP+OSD-0 (the
+  consistency check: the unit-weight NBP is BP).
+- **Ordered by the layer-AVERAGED posterior it beats both — but so does plain BP.**
+  BP (the unit-weight NBP) + OSD-0 on the averaged posterior: **1260** (−13.8% vs
+  BP+OSD-0, −8.9% vs BP+OSD-CS10), reproduced with ldpc's numerics (float64,
+  unclamped, the posterior summed over the iterations run): 1260. With that ordering
+  OSD-CS10 does WORSE than OSD-0 (1377 with prior weights, 1307 scoring candidates by
+  the averaged posterior): the min-weight criterion overrules a now-correct MRB answer.
+  Trained tanh, arm means over seeds 1–3: ic 0.7 lr 1e-2 λ 3 **1192** (1219 / 1179 /
+  1177), λ 4 1225, λ 2 1235, ic 0.1 lr 1e-2 λ 3 1253; every lr 1e-3 arm scored (ic 0
+  and 0.1; ic 0.7 not run) 1294–1323, WORSE than untrained, because its coset floor is
+  higher (820–890 vs BP's 809; the lr 1e-2 ic 0.7 λ 2–4 models sit at 450–530 and defer
+  the rest to OSD). Best arm, McNemar per seed:
+  vs BP+OSD-0 z +7.3 / +8.9 / +8.8, vs BP+OSD-CS10 +5.0 / +6.5 / +6.4, vs untrained BP
+  + averaged OSD-0 +1.3 / +2.8 / +2.8 (fixes ~470 of its failures, breaks ~400). 1192 is
+  the best single-model number on this key (the enriched + BP+OSD-CS10 fallback: 1245),
+  and the arm was picked on this test set.
+- Averaging window: layers 1–20 or 1–45 is a little better for the untrained (1246 /
+  1245) and lr 1e-3 (1277–1310) decoders; the lr 1e-2 ones need all 90 (ic 0.7 λ 4:
+  partial means 1346–2358, layer 90 alone 1401–1497).
+- **The enriched node: not as read here** (corrected 2026-11-04, next subsection). OSD on
+  its raw soft output changes nothing: untrained 1656 → 1653 (last) / 1656 (averaged);
+  trained ic 0.1 lr 1e-2 λ 4 seed 1 2784 → 2783 / 2784. On the shots it does not converge
+  on, its posterior is NEGATIVE (qubit believed flipped) on 100% of qubits at layers 1–2
+  and 79–95% afterwards (tanh: 1–4%). This was read as "no ordering"; in fact the enriched
+  node decodes in the COMPLEMENT on every shot (the all-ones vector is a stabilizer here),
+  so the ordering is there with the sign reversed: negated, OSD-0 on the layer mean gives
+  1370 (untrained) and 1143 / 1118 / 1175 (that lr 1e-2 λ 4 arm).
+- Method (session scratch `outputs/nbp_osd/`): nbp_osd.py (baselines, OSD-0 / OSD-CS10
+  on last / averaged), lean_osd0.py (the tanh grid), layer_soft.py (per-layer
+  orderings, negative fractions), bp_mean_osd.py (ldpc-numerics BP with the averaged
+  posterior), flags_osd0_mean.py (McNemar); results in *.jsonl there. Not in Julia.
+
+#### Measured 2026-11-04: is a missing stopping point the problem? No. The enriched node decodes in the complement
+
+The user's hypothesis: the NBP cannot stop at an intermediate layer the way BP can, and
+the enriched node shoots past its best layer. Mirror forward on p_0.0015_sig_0.0_s_1,
+every layer's hard decision kept per distinct syndrome (19,172 syndromes, 26,839
+patterns); "right" = syndrome-valid and in the true error's coset.
+
+- **The readout already stops.** `commit_layer_rule = "first"` (every σ = 0 grid since
+  2026-10-28) commits at the first syndrome-satisfying layer — ldpc BP's own early stop;
+  the forward runs on but nothing after the commit is read. So the NBP alone can only
+  gain from depth (failures by depth L are non-increasing: unit enriched 343497 / 34222 /
+  25377 / 5537 / 2283 / 1656 at L = 1 / 3 / 10 / 20 / 45 / 90), and the best FIXED read-out
+  layer is 89–90 for every model scored.
+- **Oracle bound** (fails only if no layer's decision is right — any stopping rule,
+  even one that knows the answer), failures per 10⁶:
+
+  | model | first (coset \| conv) | last | oracle | + BP+OSD-CS10 fallback: first / oracle |
+  |---|---|---|---|---|
+  | unit tanh (= BP) | 2024 (809 \| 1215) | 2021 | 2003 | 1382 / 1361 |
+  | unit enriched, α* | 1656 (1067 \| 589) | 1651 | 1631 | 1342 / 1317 |
+  | tanh ic 0.1 lr 1e-3 λ 3, s1 | 1841 (860 \| 981) | 1921 | 1826 | 1331 / 1316 |
+  | tanh ic 0.1 lr 1e-3 λ 4, s1 | 1819 (898 \| 921) | 1892 | 1799 | 1330 / 1310 |
+  | enriched ic 0.1 lr 1e-3 λ 3, s1 | 1723 (1107 \| 616) | 1720 | 1700 | 1396 / 1373 |
+  | enriched ic 0.1 lr 1e-2 λ 4, s1 | 2784 (411 \| 2373) | 3234 | 2775 | 1226 / 1217 |
+
+  So stopping is worth ≤ 1.5% alone and ≤ 2% with OSD behind, against a 20–25% gap
+  between the enriched NBP alone and BP+OSD-CS10 (1383). The enriched node is not worse
+  than BP at the same budget (1656 vs 2024); it loses to BP+OSD.
+- **Its wrong-coset commits are fixed points, not overshoots.** They commit late (median
+  layer 19 / p90 53 untrained, 15 / 53 trained; BP's 10 / 28; successes commit at mean
+  layer 1.4–2.0); 96–97% are still the same wrong coset at layer 90 and ~2% ever visit
+  the right coset later (25 of 1067, 23 of 1107). Right-then-lost by layer 90 (what
+  commit = last loses): 18–20 shots, 93–94 for the lr 1e-3 tanh models, 458 for the
+  lr 1e-2 enriched (mean committed layer 11). Of the untrained enriched node's 1067 wrong
+  cosets BP gets 311 right, 502 also wrong, 254 not converged; BP+OSD-CS10 gets 448 right.
+- Practical stopping rules: commit only after k layers with the same valid decision —
+  alone worse for every model, with the fallback −1 to −2% (unit enriched 1342 → 1316 at
+  k = 3; trained 1396 → 1355 at k = 10; tanh −1.4% untrained, +1 to +3% trained). Cutting
+  the network at L and handing the rest to BP+OSD-CS10: best at L = 90 except the lr 1e-3
+  enriched model (1380 at L = 3 vs 1396 at 90, i.e. BP+OSD-CS10 itself). An arbiter (the
+  NBP's commit or BP+OSD-CS10's answer, the lighter representative by prior weight) gives
+  1341–1382: nothing.
+- **The complement.** Every HZ row has weight 6 and the all-ones vector is in the row
+  space of HX (rank [HX; 1] = rank HX = 30; LZ·1 = 0), so 1 is a STABILIZER: d and 1 ⊕ d
+  have the same syndrome and coset. The enriched node (untrained, lr 1e-3 and lr 1e-2
+  models alike) decides "all 72 flipped" for the ZERO syndrome from layer 1 on, 1 ⊕ e for
+  99.98% of weight-1–3 errors, and > 36 flips on every committed shot (tanh: never). Its
+  own model wants this: α* Σ J over the 540 pairs = 417 against Σ ln((1−p)/p) = 158 for
+  flipping all 72 (per check α*·Σ₁₅J = 11.3–11.9 vs 6 ln 9 = 13.2, but each qubit's prior
+  is paid once while it sits in three checks' tables) — "The pairwise factor is
+  mis-specified" at the scale of the code. Invisible to the coset check and to the
+  training loss (every row of [H; L] has even weight), so nothing in the Julia outputs
+  shows it; seen here in the mirror, which reproduces the Julia counts. On a code where 1
+  is not a stabilizer the same node would fail on every shot.
+- **Consequence for OSD on the NBP's soft output**: negate the posterior of a
+  non-converged shot when most of it is negative (all of them, for the enriched node),
+  then OSD. Unit enriched OSD-0 / OSD-CS10 on the layer mean 1370 / 1339 (raw: 1656 /
+  1656); lr 1e-3 λ 3 s1 1377 / 1382; **lr 1e-2 λ 4 OSD-0 on the layer mean 1143 / 1118 /
+  1175 (seeds 1–3, mean 1145, −17% vs BP+OSD-CS10)** — the best single-model pipeline on
+  this key (tanh's best, ic 0.7 lr 1e-2 λ 3 + OSD-0 mean, 1192; the enriched + BP+OSD-CS10
+  fallback 1249), picked on this test set; on the last layer 1335 / 1403 / 1401, CS10 on
+  the mean 1264 / 1271 / 1304. Valid only where 1 is a stabilizer; the general fix is a
+  table with field corrections (the max-ent row of the table above), not tried.
+- Not covered: stopping inside TRAINING (the ramp loss keeps scoring a shot after it has
+  cleared). Method (session scratch `outputs/nbp_osd/`): stopping.py (per-layer
+  decisions, oracle, cuts, stability), stopping2.py (what BP / BP+OSD do on the wrong
+  cosets), stopping3.py (complement, arbiter, sign-normalised OSD); results in
+  stopping*_results.jsonl.
+- **Can a weight setting make a layer preserve the LLRs? (asked 2026-11-04.)** Not for
+  an arbitrary state: m_{c→v} at layer t+1 is built only from messages on OTHER edges
+  (v2c excludes the target check, the check rule excludes the target variable), so its
+  own old value never enters and no W, b can copy it; W = 0 does not freeze either —
+  every layer then recomputes layer 1 from the priors (all 10⁶ shots end at their
+  layer-1 decision). But a CONVERGED shot is held exactly: its messages reach the
+  Float32 clamp (tanh 15.03, the most a degree-6 product of clipped tanh's gives;
+  enriched 16.64) within 5–10 layers and are then bit-identical layer to layer — unit
+  tanh 92% / 99.98% / 99.99% of converged nontrivial shots at layers 10 / 45 / 90, unit
+  enriched 99.3% / 99.9% / 99.98%, trained tanh lr 1e-3 93.6% / 99.95% / 97.1%. That
+  needs message weights above ~0.63 (W·2·15.03 − |l| must stay above the clip at 16.6):
+  uniform W from layer 45 on, ≥ 0.65 keeps 342,013 of 342,066 converged shots
+  bit-identical to layer 90; 0.6 / 0.55 keep the decisions (19 / 36 change) but shrink
+  the messages; 0.5 loses 8,754, 0.4 40,509; random U(0.5, 1.5) per edge changes 7.
+  Non-converged shots are never held (0% bit-identical at any layer, every model). The
+  exception is the lr 1e-2 enriched λ 4 model: its weights keep the messages small
+  (median |c2v| 2.6–4.3 through layer 45) and nothing is ever bit-identical; it reaches
+  the clamp only at layer 90. A layer that can hold ANY state would need a new term
+  (damping m ← (1−γ)F(m) + γm, γ = 1 the identity). Method: `outputs/nbp_osd/hold_probe.py`.
+- **Why strong couplings buy so little (asked 2026-11-27; `outputs/nbp_osd/value_of_correlations*.py`).**
+  Every decoder fails ONLY on rare syndromes. On p_0.0015_sig_0.0_s_1, 96.6% of the test
+  shots have a syndrome seen ≥ 10 times in the 10⁶ training shots, and there BP (unit
+  tanh), the enriched NBP (untrained and trained) and BP+OSD-CS10 all make 0 failures —
+  although 25% of those nontrivial shots contain a strongly coupled pair (|J| > 1). All
+  failures sit on syndromes seen 1–9 times (2.3% of shots, mean error weight 4.0) or never
+  (1.1%, mean weight 5.2): BP 550 / 1474, unit enriched alone 327 / 1329, unit enriched +
+  BP+OSD-CS10 fallback 212 / 1130, BP+OSD-CS10 310 / 1073; failures start at weight 3. A
+  LOOKUP of each syndrome's most frequent logical class in the training shots (BP+OSD-CS10
+  where unseen) gives 1086 (−21.5%): it fixes 303 of the 310 seen-syndrome failures and
+  breaks 6, so the correlated information is real there. The couplings capture a third of
+  it (310 → 212) and lose ground on never-seen syndromes (1073 → 1130, wrong cosets 603 →
+  890 alone), net 1342 vs 1382. Trained enriched lr 1e-3 λ 3 s1 the same (281 / 1115). So
+  the pairwise factor describes frequent co-flips every decoder already handles, and
+  mis-ranks the rare multi-fault combinations where decoding happens.
+  - **Their error weights** (`outputs/nbp_osd/weights_by_rarity.py`; raw / reduced by
+    stabilizers, i.e. greedily XOR-ing in rows of HX while that lowers the weight):
+    never-seen syndromes median 5 / 4 (min 3, max 17 / 11), seen 1–9 times median 4 / 3
+    (min 2, max 19 / 6), frequent nontrivial median 1 / 1 (max 17 / 4); BP+OSD-CS10's
+    failures: never seen median 6 / 5 (3–17 / 3–11), seen 1–9 times 4 / 4 (3–14 / 3–6).
+    By reduced weight, failure rate and share of shots whose syndrome occurs ≥ 10 times
+    in training: ≤ 2: 0%, 94–100%; 3 (= d/2, the code has d = 6): 0.19%, 54%; 4: 4.2%,
+    0.1%; 5: 17%, 0%; 6: 52%, 0%; 7: 80%; ≥ 8: 96–100%. Raw weight overstates: 9,462 of
+    the 14,672 frequent weight-6 shots are pure stabilizers (zero syndrome), and frequent
+    weight-5 / 7 shots are one-qubit errors times a weight-6 stabilizer (syndrome weight 3).
+  - **What `failure_weight_boundary` puts in the 10k set** (asked 2026-11-27, same key;
+    `outputs/nbp_osd/sampler_coverage.py`, the Julia draw replayed in numpy). It
+    excludes nothing: Poisson(λ) covers every RAW weight the pool holds, 0–2 included.
+    And it bins on the raw weight, while 74 / 73 / 89% of the pool's raw-weight 4 / 5 / 6
+    shots reduce to weight ≤ 2 (a weight-6 stabilizer times a light error; raw 3 never
+    does). Share of draws at reduced weight ≤ 2 / 3 / 4 / 5 / ≥ 6, and distinct patterns
+    of reduced weight ≥ 4 in the set: λ = 3 67.8 / 25.6 / 5.4 / 1.0 / 0.2%, 618; λ = 4
+    63.9 / 25.2 / 8.1 / 1.9 / 0.9%, 992; λ = 6 58.9 / 22.4 / 11.6 / 4.7 / 2.5%, 1512; λ = 8
+    1585; raw ≥ 3 decaying ×0.8 per weight 46.8 / 33.8 / 11.2 / 5.0 / 3.1%, 1332; raw ≥ 3
+    flat 1052. The pool has 8,853 distinct patterns of reduced weight ≥ 4 (5,766 / 2,265 /
+    642 at 4 / 5 / 6, nearly all seen once). Of the TEST failures, 25.0% (BP, NBP priors,
+    90 it, 2016 shots) and 20.8% (BP+OSD-CS10, 1383) have their exact pattern anywhere in
+    the pool; by reduced weight 4 / 5 / ≥ 6: 55 / 19 / 9% (BP), 49 / 13 / 8% (BP+OSD-CS10).
+    So no reweighting of this file reaches three quarters of the failures, and a slower
+    decay in RAW weight mostly adds easy patterns; a 10k set drawn over DISTINCT patterns
+    of reduced weight ≥ 4 could hold all 8,853 (14× λ = 3's 618, 6× λ = 6's). Not built.
+  - **The user's choice (2026-11-27): raw weights only, no stabilizer reduction.** In
+    raw weight (`outputs/nbp_osd/raw_composition.py`), share of draws at 0–2 / 3 / 4–5 /
+    6–7 / ≥ 8 and distinct patterns in the 10k set: λ = 3 42.3 / 22.4 / 26.9 / 7.2 / 1.2%,
+    3202; λ = 6 6.2 / 8.9 / 29.4 / 29.8 / 25.6%, 5171. The pool's distinct patterns by
+    raw weight 3–10: 5241 / 3623 / 3787 / 3990 / 3663 / 1690 / 1069 / 650. Next step
+    chosen: **`sweeps/sig0_fwb6.toml`** (λ = 6, ic 0.1, lr {1e-3, 1e-2}, both nodes,
+    seeds 1–3: 12 trainings in 3 Trillium tasks, 12 tests in 2; controls = the λ 1–4 arms
+    of sig0_lr_init_fwb.toml). Verified with stubs 2026-11-27: generation exits 0, 12
+    point TOMLs differing from the λ = 4 controls only in run_tag and λ, 3/3 train and 2/2
+    test tasks exit 0, 12 models, 12 results on the training key. Then possibly the
+    user's hybrid sampler (not built): Poisson(λ) restricted to raw weights below a
+    cutoff, and a uniform draw over the pool's DISTINCT patterns at raw weight ≥ cutoff,
+    so the heavy weights get mass in proportion to how many different patterns the
+    error model produced there. Replayed: cutoff 3 with half the set heavy gives
+    50.0 / 10.6 / 14.7 / 16.6 / 8.1% and 5735 distinct; cutoff 4, 32.0 / 18.0 / 19.3 /
+    19.6 / 11.1% and 5878.
+- **`learning_rate` has no per-epoch schedule** (checked 2026-11-04): train.jl reads it
+  once and builds Adam / AdamW (and α's own Adam) with it; the only per-epoch schedule is
+  `loss_layer_temperature`'s "min,max,decay,direction" spec (`compute_hyperparameters`).
+  Adding one = `Optimisers.adjust!(opt_state, η_epoch)` at the top of the epoch loop,
+  before the rollback checkpoint is copied. A comma-separated spec would not survive the
+  sweep generator's `key=value,key=value` arm syntax, so scalar keys are the sweepable form.
+
 ## Spatially varying gate rates: `data/sigma_10p` (sweep prepared 2026-10-30, not yet run)
 
 - **Why** (the user, 2026-10-30): at σ = 0 the 72 per-qubit rates are nearly flat, so
@@ -2528,6 +2774,190 @@ i.e. every weight 1 (float64 mirror, α* = 0.4875 for enriched): tanh 2024 (809 
   1). The .out lists each failure as "FAILED (exit n): <command>", and the results
   count shows it (96 expected); sacct says COMPLETED. Not fixed.
 
+## Is the CER data accurate? `src/error_model.jl` (rewritten) and `src/empirical_cer.jl` (new), 2026-11-03
+
+The user's question: the enriched NBP does not beat BP+OSD-CS10 either because (1) the
+decoder as formulated cannot, or (2) the CER data it is trained with is inaccurate. (2)
+first, with an error model whose marginals are known in closed form.
+
+- **How the shipped CER files were made — settled.** The notebook
+  `generate_cer_data_bb` (uploaded 2026-11-03) builds the 72q_BB data with qeclib's
+  CIRCUIT-LEVEL depolarizing noise (`qcl.build_circuit(code, rounds = 1, …)`, seed 1234;
+  the sigma_10p setup logs show the same pipeline: per-CNOT rates, 1512 single-fault
+  circuits, an effective noise model with 469 / 433 distinct syndrome histories), not with
+  the ladder-cascade script `refs/72q_BB_code_data_gen.py` — that script is an older
+  generator, and the "cascade on a ladder lattice" reading above describes it, not the
+  sweep data. Its training file IS `data/72q_BB_cycles_1_sweep_filtered/training_data/
+  train_p_0.0015_sig_0.0_s_1.txt` (the notebook's (1,7) numbers reproduce exactly), and
+  the shipped `correlated_weights_<key>.txt` is the plug-in estimate from that file:
+  rates = column means (max |difference| 0.0 over 72), J_ij = ln[(P11+ε)(P00+ε)/
+  ((P10+ε)(P01+ε))] with **ε = 1e-6 on every cell** (one sample in 10⁶): all 540 J
+  reproduced to 0.00000, where the notebook's ε = 1e-16 is off by up to 0.013 on weak
+  pairs and 3e-4 on strong ones (its "540 disagreements"). So the CER file is an exact
+  2-point summary of its own training set. Its sampling noise (delta method on the
+  four counts, SE² = Σ 1/n_ab): the 324 strong pairs (|J| > 1) have SE 0.03 (max 0.05);
+  the 216 weak pairs have SE 0.09–0.12, and their J's are mean 0.002, sd 0.087 — pure
+  noise around 0, no signal. Whatever (2) means, it is not estimation error on the
+  strong pairs — it is what a single-qubit rate plus a pairwise log-odds ratio leaves
+  out of a circuit-level mechanism model (a CNOT fault flips the qubits it touches,
+  faults compose by XOR, ancilla hook errors flip subsets of a check's support).
+  `outputs/ballistic_cer/shipped_cer_check.py`.
+- **The user's "pairs only" model vs the ballistic model.** Proposed: every edge e of a
+  given graph fires with its own p_e and flips BOTH endpoints (so, XOR). Ballistic
+  (`BallisticErrorModel`): every qubit SEEDS with p, then each seeded qubit flips each
+  neighbour with q_e (OR). Same family — correlated errors along the edges of a graph
+  with a per-edge probability — but not the same model: ballistic has bare single-qubit
+  flips (a seed that spreads nowhere) and star-shaped clusters (a seed with several
+  neighbours), the edge model has only pairs and cancels on a shared qubit; they
+  coincide only when every qubit has one neighbour (p_e = 1 − (1−p)² at q = 1). The
+  edge model is the closer toy of the circuit-level data (CNOT pair faults, XOR); the
+  ballistic model is the one behind the ladder generator. The user asked to fall back to
+  ballistic if the two were the same; done for ballistic (the request), the edge model
+  not built — it would be ~20 lines plus marginals that are simpler (a qubit's error is
+  the parity of independent Bernoullis; non-adjacent pairs are independent).
+- **`src/error_model.jl` rewritten.** Kept: `BallisticErrorModel`, `sample_error`,
+  `sample_errors`, `print_error_model_info`, `separate_error_components`
+  (`ExplicitErrorModel` and `join_error_components` went later the same day with
+  expts/quantum_BP_test.jl; see the classical-BP note under "α: one value for every
+  layer"). Removed: `IIDErrorModel`, `RandomWalkErrorModel`, `RegenerativeErrorModel`,
+  `assign_error_model` (referenced an abstract constructor), `sweep_error_parameters`
+  (used `yield`, which is not a Julia generator — never worked), `compute_mean`; their
+  only caller was `expts/correlated_error_model_generation.jl`, whose random-walk and
+  regenerative generators were then deleted too. The module's export list follows.
+  - **Sampling is now ONE STEP**: seeds first, then every SEEDED qubit spreads to its
+    neighbours; induced errors do not spread. The old loop spread from any qubit that
+    had an error when the loop reached it, so an induced error on a HIGHER-indexed
+    neighbour spread again — a chain reaction that depended on the qubit numbering. The
+    one-step rule is what the docstring described, what the Python generator does, and
+    what the closed forms below need. Same OR semantics as before: every write is a fresh
+    uniform non-identity Pauli (`rand(1:3)`), the last write stands.
+  - **The model is a vector and a matrix (the user's design, same day).** V =
+    `seed_probabilities` (V[k] = P(qubit k is seeded)) and A = `flip_probabilities`
+    (A[u, v] = P(a SEEDED qubit u puts an error on v); 0 on the diagonal and off the
+    edges). Fields: name, nqubits, V, A, `correlations` (the pairs u < v with A[u, v] > 0
+    or A[v, u] > 0, derived from A), parameters_description. The scalar (p, q) constructor
+    is gone: the constant model is the case of standard deviations 0.
+    - "Given u is seeded", not "given u is flipped": an induced error does not spread
+      again. Otherwise it is a cascade, with no closed-form marginals, and the old loop's
+      result depended on the qubit numbering.
+    - `BallisticErrorModel(V, A; name)`: refuses entries outside [0, 1] (NaN included),
+      a wrong size, a non-zero diagonal; copies both arrays; A need not be symmetric.
+    - `generate_ballistic_noise(correlations; nqubits = 0, per_qubit_error_prob_mean,
+      per_qubit_error_prob_std, neighbour_error_prob_mean, neighbour_error_prob_std, rng)`
+      returns a `BallisticNoise` named tuple (seed_probabilities, flip_probabilities): one
+      Gaussian draw per qubit for V, one per EDGE for A (so A[u, v] = A[v, u]), each
+      clipped to [0, 1], printing how many draws were clipped and the realised means
+      (clipping puts mass at exactly 0, so the realised mean moves up). V is drawn first,
+      then the edges in row order. `nqubits = 0` infers the count from the largest edge
+      index; self-loops, repeated edges (either orientation), out-of-range indices, a mean
+      outside [0, 1] and a negative or non-finite sd are refused.
+    - **`BallisticErrorModel(directory; correlations, nqubits = 0, the four parameters,
+      rng, name)` keeps the model in `<directory>/error_model.json`**
+      (`BALLISTIC_ERROR_MODEL_FILENAME`). No file: draws (V, A), writes them (creating
+      the directory), and reads the model back from the file. File present: reads it and
+      REFUSES unless the number of qubits, the edges (as an undirected set) and the four
+      Gaussian parameters equal the ones stored, listing every difference. Silently
+      reusing a file drawn for other parameters would replace the noise asked for. `rng`
+      only matters for a new draw: the file is the record, so training and testing sets
+      sampled from one directory share one V and one A.
+      `read_ballistic_error_model(directory)` opens a file with no parameters to check;
+      passing the file instead of its directory is refused.
+    - The file: "model" ("ballistic"), "convention" (how to read it without this code),
+      "nqubits", "generation" (the four parameters, the edges as [u, v], how the draws were
+      made), "seed_probabilities", and "flip_probabilities" as a list of rows (row u = the
+      seeded qubit), one row per line. That is nqubits + 9 lines, readable by eye. Every
+      value goes through `JSON.json`, and the reader uses `JSON.parse(io)` (the API
+      nbp_weights.jl already relies on), typed as AbstractDict, so JSON.jl's
+      `JSON.Object` and a plain Dict both work. Floats round-trip exactly, so the
+      parameter check is an exact comparison. The writer refuses to replace a file.
+    - `sample_error(model, n)` (refuses n ≠ model.nqubits): seeds from V; then for every
+      seeded source and every target, `rand() < A[source, target]` writes a fresh uniform
+      Pauli. A zero diagonal and zero off-edge entries never fire.
+    - **The caller: `generate_ballistic_training_data` in
+      expts/correlated_error_model_generation.jl** (rewritten 2026-11-03, the user's
+      request; now the file's only function, with `using DelimitedFiles,
+      CorrelatedBPDecoderWithCER` so it can be `include`d). Same arguments as before
+      (prefix with HX.txt and connectivity_matrix.txt, the grid of seed and flip means,
+      samples per grid point, output file) plus `per_qubit_error_prob_std`,
+      `neighbour_error_prob_std` (default 0) and `error_models_directory` (default
+      `<prefix>/error_models`). Each grid point is
+      `BallisticErrorModel(<error_models_directory>/ballistic_<fmt_probs(p, q)>_std_<fmt_probs(sd_p, sd_q)>; …)`,
+      so every parameter set has its own error_model.json and a rerun reuses it;
+      `print_error_model_info` prints each model; the Z component comes from
+      `separate_error_components`, written one pattern per column as before.
+  - **Closed-form CER marginals.** E_k = qubit k has any error; z_k = E_k·c_k its
+    decoded-type component, c_k i.i.d. Bernoulli(f), f = `component_probability` = 2/3
+    (`UNIFORM_PAULI_COMPONENT_PROBABILITY`: given E_k the Pauli is a fresh uniform draw
+    whatever hit it, so Y or Z with probability 2/3, independent of everything else).
+    - `single_qubit_error_probability`: P(E_k = 0) = (1 − V[k]) ∏_{a≠k} (1 − V[a] A[a, k]).
+      The terms involve distinct seeds, and a qubit with no edge to k contributes exactly 1.
+    - `pair_error_free_probability`: with both seeds absent nothing spreads between i
+      and j, so P(E_i=0, E_j=0) = (1 − V[i])(1 − V[j]) ∏_{c≠i,j} [(1 − V[c]) + V[c](1 −
+      A[c, i])(1 − A[c, j])]. A third qubit's two spreads share its seed, hence the bracket;
+      it is written as 1 − V[c] A[c, i] when A[c, j] = 0 (and vice versa), so a qubit
+      reaching neither contributes exactly 1. Two qubits with no edge and no common
+      neighbour are independent (J = 0, up to rounding: exactly 0.0 in the float64 mirror).
+    - `two_qubit_joint_probabilities(model, i, j; component_probability)`: P(E_i=1,E_j=1)
+      = 1 − P(E_i=0) − P(E_j=0) + P(E_i=0,E_j=0); p11 = f²·that, p1· = f P(E_i=1), and the
+      other cells from the marginals.
+    - `get_cer_single_qubit_marginals(model; component_probability)` = f P(E_k=1), the
+      "k : rate" lines; `get_cer_two_qubit_marginals(model; pairs = model.correlations,
+      component_probability)` = J per row of `pairs`, the "(i, j) : J" lines — any pair
+      list, e.g. a code's within-check pairs, since the table exists for every pair.
+      (The user wrote `get_cer_qubit_marginals`; named `..._two_qubit_...` to match.)
+- **`src/empirical_cer.jl`** (new, included after error_model.jl): the notebook's
+  estimators on an (nqubits × nsamples) 0/1 matrix, one pattern per COLUMN (the file
+  layout; `sample_errors` returns the transpose) — `empirical_single_qubit_error_rate(s)`
+  (column means), `empirical_two_qubit_joint_probabilities` (n11 = Σ z_i z_j, n1·, n·1,
+  N; equal to the notebook's logical_and counts), `empirical_two_qubit_coupling(s)`
+  (`epsilon = DEFAULT_COUPLING_EPSILON = 1e-16`, the notebook's; 1e-6 reproduces the
+  shipped files), and `coupling_from_joint_probabilities(p00, p01, p10, p11; epsilon)`,
+  the one J formula both the analytic and the empirical tables go through (ε = 0
+  refuses an empty cell). 0/1 entries are checked once per vectorised call.
+- **Verified 2026-11-03** without Julia (tree-sitter parse of both files and the module;
+  Julia 1.12 cannot be run here): a numpy mirror of the one-step sampler on an 8-qubit
+  graph (triangle, path, siblings, an isolated qubit, per-edge q ∈ [0.1, 0.9], p = 0.05,
+  f = 2/3, 2×10⁶ draws) — every analytic cell of all 28 pair tables within 2.4 standard
+  errors of the empirical one, J on edges and sibling pairs agreeing to ±0.02, J = 0.000
+  analytic vs ±0.01 empirical on the independent pairs
+  (`outputs/ballistic_cer/ballistic_mirror.py`). The Julia itself first runs on the
+  laptop: `using CorrelatedBPDecoderWithCER` then `get_cer_two_qubit_marginals` on a
+  small model is the smoke test.
+- **The (V, A) version, checked the same way (2026-11-03).** The changed Julia files and
+  the new test file parse (tree-sitter). A numpy mirror of the dense sampler and the
+  per-qubit formulas (`outputs/ballistic_cer/ballistic_va_mirror.py`) uses the test
+  model: 8 qubits, V from 0.02 to 0.08, an asymmetric A with A[4, 3] = 0. At 4×10⁵ draws,
+  across 6 seeds, the largest deviation over the 128 cells (8 any-error rates, 8 Z rates,
+  28 tables × 4) is 1.9–3.3 standard errors, and J on the 7 edges is within 2.9 delta-method
+  SE. J is 0.0 on (1, 5) and (1, 8), 1.84 on the siblings (6, 7), 0.83 on (1, 4) (common
+  neighbour 3) and 2.72 on (1, 2). The one-step rule holds (V = (1, 0, 0), A[1,2] = A[2,3] = 1:
+  qubit 3 never errs), the hand formula for one edge matches, and the file layout parses
+  back exactly (17 lines for 8 qubits).
+  **Tests: `tests/test_error_model.jl`** (in run_tests.jl; not yet run), with every one of
+  those checks at 5 SE, plus: generation with sd 0 is the constant model, generation is
+  reproducible from the RNG, A is symmetric, zero off the edges and clipped (some seeds
+  land at exactly 0), the refusals, the file equals `generate_ballistic_noise` with the same
+  RNG, reopening with another RNG and the edges reordered/flipped returns the file's
+  model, and any changed parameter, edge set or qubit count is refused. Run from tests/:
+  `julia --project="./../" -e 'include("test_error_model.jl")'`.
+- **Do cancelling errors belong in P(no error)? (asked 2026-11-03.)** Not for the
+  sampler as written: `sample_error` OVERWRITES (a qubit hit twice carries one fresh
+  Pauli), so a hit qubit always errs and P(E_k = 0) = P(not hit) is exact for it (the
+  Monte Carlo above). Physically Paulis MULTIPLY: two hits cancel with probability 1/3,
+  and the decoded component is the PARITY of the hits' components. Closed forms then
+  (h[u, u] = 1, h[u, k] = A[u, k]): χ_k = ∏_u (1 − 2f V[u] h[u, k]), P(z_k = 1) =
+  (1 − χ_k)/2; χ_ij = ∏_u [(1 − V[u]) + V[u](1 − 2f h[u, i])(1 − 2f h[u, j])]; p00, p01,
+  p10, p11 = (1 + χ_i + χ_j + χ_ij)/4, (1 + χ_i − χ_j − χ_ij)/4, (1 − χ_i + χ_j − χ_ij)/4,
+  (1 − χ_i − χ_j + χ_ij)/4. Checked against a multiplying sampler (the 8-qubit test
+  model, 2×10⁶ draws: worst of 120 cells 2.87 SE; `outputs/ballistic_cer/cancellation.py`).
+  How much it matters, on the BB code with the 540 within-check pairs as edges (degree
+  15), constant V and A, multiply vs overwrite: V = 0.005, A = 0.3: Z rates −0.4%, J on
+  edges at most −0.009; V = 0.01, A = 0.3: −0.8%, −0.016; V = 0.01, A = 0.5: −1.3%,
+  −0.028; V = 0.02, A = 0.5: −2.6%, −0.048 (mean edge J 1.13 → 1.09). Second order (it
+  needs two hits on one qubit); against the ~0.03 sampling error of J in a CER file
+  estimated from 10⁶ shots it shows only at the largest rates. Not switched yet: the
+  user decides (sampler and formulas change together).
+
 ### `misc/numpy_bposd.py` and `reference_decoders.py --backend numpy` (added 2026-10-27)
 
 - ldpc cannot be installed in the sandbox (PyPI blocked), so `numpy_bposd.py` writes
@@ -2553,7 +2983,10 @@ i.e. every weight 1 (float64 mirror, α* = 0.4875 for enriched): tanh 2024 (809 
 
 - **Usage: `bash sweep_hyperparams.sh sweeps/<sweep>.toml [--local[=N]]`**, from expts/.
   The file is read as written: the editor step, the built-in defaults, `--no-edit`,
-  `--settings` and the broken `--collect` are gone (each old flag exits 2 saying so).
+  `--settings` and the broken `--collect` are gone. Their "is gone" messages were
+  removed on 2026-11-27 (no backward compatibility, see the top): an old flag is now
+  just an unknown option (exit 2). Checked: generation of `sweeps/sig0_init_at_bp.toml`
+  with stubs is byte-identical before and after (files, stdout, stderr).
 - **Two files, each key in exactly one.** The sweep file (`sweeps/template.toml`
   documents every key) says what to run -- workdir, codename, datasets, ref_datasets,
   test_keys, base_hyperparams, seeds, include_nocer, single_qubit_rescale,
@@ -2566,9 +2999,10 @@ i.e. every weight 1 (float64 mirror, α* = 0.4875 for enriched): tanh 2024 (809 
   (`clusters/narval.toml`; `clusters/laptop.toml` for run_local.sh). The reader
   refuses, listing every line at once: an unknown key (a typo used to fall back to a
   default silently -- `test_key = [...]` would have tested matched), a key of the
-  other file (with the value the profile gives it), a removed key (`cluster_name`,
-  `seconds_per_train_point`, `n_hidden_layers`, the CPU-job keys, each with a note),
-  a key given twice, a missing key, and an array wrapped over two lines.
+  other file (with the value the profile gives it), a key given twice, a missing
+  key, and an array wrapped over two lines. A removed key (`cluster_name`,
+  `seconds_per_train_point`, `n_hidden_layers`, the CPU-job keys) is an unknown key
+  like any other; the notes saying where each went were removed on 2026-11-27.
 - **The training estimate is computed**: a wave = n_epochs × (updates / 500) ×
   `seconds_per_epoch_tanh_wave` (144) or, with any enriched/bethe arm,
   `seconds_per_epoch_enriched_wave` (300), as batch_run.jl does; `seconds_per_test`

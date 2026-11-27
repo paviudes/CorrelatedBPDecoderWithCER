@@ -1,244 +1,78 @@
+using DelimitedFiles
+using CorrelatedBPDecoderWithCER
+
+# =============================================================================
+# Training data drawn from the ballistic error model (src/error_model.jl).
+#
+# Every (seed mean, flip mean) pair of the grid is ONE model: its seed vector V and
+# flip matrix A are drawn once and kept in
+#     <error_models_directory>/ballistic_p_<seed mean>_q_<flip mean>_std_p_<seed sd>_q_<flip sd>/error_model.json
+# by `BallisticErrorModel(directory; ...)`, so a later call with the same
+# parameters — for a testing set, say — samples the same V and A. The directory
+# name carries all four parameters, so a new parameter set gets a new directory;
+# changing the edges under an existing one is refused.
+# =============================================================================
+
 function generate_ballistic_training_data(
     prefix::String,
     ballistic_per_qubit_error_probs::AbstractVector{Float64},
     ballistic_neighbour_error_probs::AbstractVector{Float64},
     samples_per_error_rate::Int;
-    output_errors_file::String="./../data/hamming/ballistic_training_data.txt"
+    per_qubit_error_prob_std::Float64 = 0.0,
+    neighbour_error_prob_std::Float64 = 0.0,
+    error_models_directory::String = joinpath(prefix, "error_models"),
+    output_errors_file::String = "./../data/hamming/ballistic_training_data.txt"
 )::String
     """
-    Generate training data for the Ballistic error model.
-    The training data consists of error patterns generated according to the Ballistic error model for a small range of error parameters.
-    The generated error patterns are saved to a file for later use in training the Neural BP decoder.
-    """
-    # Load the parity-check matrix and the connectivity matrix for the code
-    parity_check_matrix = readdlm("$(prefix)/HX.txt", Int)
-    connectivity_matrix = readdlm("$(prefix)/connectivity_matrix.txt", Int)
-    
-    # Determine the number of qubits and the number of error patterns to generate
-    nqubits = size(parity_check_matrix, 2)
-    error_rates = [(p_qubit, p_neighbour) for p_qubit in ballistic_per_qubit_error_probs for p_neighbour in ballistic_neighbour_error_probs]
-    n_error_rates = length(error_rates)
-    nsamples = n_error_rates * samples_per_error_rate
-    
-    # Define the error model and generate error patterns
-    error_patterns = zeros(Int, nsamples, nqubits)
-    # Iterate over all combinations of error parameters
-    for (i, (ballistic_per_qubit_error_prob, ballistic_neighbour_error_prob)) in enumerate(error_rates)
-        errormodel = BallisticErrorModel(ballistic_per_qubit_error_prob, ballistic_neighbour_error_prob; correlations=connectivity_matrix, name="Ballistic Error Model")
-        start_index = (i - 1) * samples_per_error_rate + 1
-        end_index = i * samples_per_error_rate
-        error_patterns[start_index:end_index, 1:nqubits] = sample_errors(errormodel, nqubits, samples_per_error_rate)
-    end
+    Training data for the ballistic error model: `samples_per_error_rate` draws for
+    every (per-qubit, neighbour) pair of means, stacked into one file of the
+    decoded (Z) component, one error pattern per COLUMN (the layout of the training
+    and testing files).
 
-    # Turn Y errors (2) into Z (1) and turn X errors (1) into I (0) for training the Z decoder.
-    # Apply the following transformations to ensure we have only I and Z errors: 1 -> 0, 2 -> 1, 3 -> 1.
-    error_patterns[error_patterns .== 1] .= 0
-    error_patterns[error_patterns .== 2] .= 1
-    error_patterns[error_patterns .== 3] .= 1
-    
-    # Save the generated error patterns to a file
-    writedlm(output_errors_file, error_patterns', ' ')
-    return output_errors_file
-end
-
-function generate_randomwalk_training_data(
-    prefix::String,
-    randomwalk_per_qubit_error_probs::AbstractVector{Float64},
-    randomwalk_lengths::AbstractVector{Int},
-    samples_per_error_rate::Int;
-    output_errors_file::String="./../data/hamming/randomwalk_training_data.txt"
-)::String
+    `prefix` holds HX.txt (it gives the number of qubits) and connectivity_matrix.txt
+    (the edges, one (u, v) per row). Each pair's model is
+    `BallisticErrorModel(<error_models_directory>/ballistic_…; …)`, with V drawn per
+    qubit around the per-qubit mean and A per edge around the neighbour mean, using
+    the two standard deviations given here (0, the default, gives the constant
+    model: V = p on every qubit, A = q on every edge).
     """
-    Generate training data for the Random Walk error model.
-    The training data consists of error patterns generated according to the Random Walk error model for a small range of error parameters.
-    The generated error patterns are saved to a file for later use in training the Neural BP decoder.
-    """
-    # Load the parity-check matrix and the connectivity matrix for the code
-    parity_check_matrix = readdlm("$(prefix)/HX.txt", Int)
-    connectivity_matrix = readdlm("$(prefix)/connectivity_matrix.txt", Int)
-    
-    # Determine the number of qubits and the number of error patterns to generate
-    nqubits = size(parity_check_matrix, 2)
-    error_rates = [(p_qubit, length) for p_qubit in randomwalk_per_qubit_error_probs for length in randomwalk_lengths]
-    n_error_rates = length(error_rates)
-    nsamples = n_error_rates * samples_per_error_rate
-    
-    # Define the error model and generate error patterns
-    error_patterns = zeros(Int, nsamples, nqubits)
-    # Iterate over all combinations of error parameters
-    for (i, (randomwalk_per_qubit_error_prob, randomwalk_length)) in enumerate(error_rates)
-        errormodel = RandomWalkErrorModel(randomwalk_per_qubit_error_prob, randomwalk_length, nqubits; correlations=connectivity_matrix, name="Random Walk Error Model")
-        start_index = (i - 1) * samples_per_error_rate + 1
-        end_index = i * samples_per_error_rate
-        error_patterns[start_index:end_index, 1:nqubits] = sample_errors(errormodel, nqubits, samples_per_error_rate)
-    end
-
-    # Turn Y errors (2) into Z (1) and turn X errors (1) into I (0) for training the Z decoder.
-    # Apply the following transformations to ensure we have only I and Z errors: 1 -> 0, 2 -> 1, 3 -> 1.
-    error_patterns[error_patterns .== 1] .= 0
-    error_patterns[error_patterns .== 2] .= 1
-    error_patterns[error_patterns .== 3] .= 1
-    
-    # Save the generated error patterns to a file
-    writedlm(output_errors_file, error_patterns', ' ')
-    return output_errors_file
-end
-
-function generate_randomwalk_testing_data(
-    prefix::String,
-    randomwalk_per_qubit_error_probs::AbstractVector{Float64},
-    randomwalk_lengths::AbstractVector{Int},
-    samples_per_error_rate::Int;
-    output_errors_dir::String="./../data/hamming"
-)::Vector{String}
-    """
-    Generate training data for the Random Walk error model.
-    The training data consists of error patterns generated according to the Random Walk error model for a small range of error parameters.
-    The generated error patterns are saved to a file for later use in training the Neural BP decoder.
-    """
-    # Load the parity-check matrix and the connectivity matrix for the code
-    parity_check_matrix = readdlm("$(prefix)/HX.txt", Int)
-    connectivity_matrix = readdlm("$(prefix)/connectivity_matrix.txt", Int)
-    
-    # Determine the number of qubits and the number of error patterns to generate
-    nqubits = size(parity_check_matrix, 2)
-    error_rates = [(p_qubit, length) for p_qubit in randomwalk_per_qubit_error_probs for length in randomwalk_lengths]
-    
-    # Define the error model and generate error patterns
-    output_error_files = String[]
-    # Iterate over all combinations of error parameters
-    for (randomwalk_per_qubit_error_prob, randomwalk_length) in error_rates
-        errormodel = RandomWalkErrorModel(randomwalk_per_qubit_error_prob, randomwalk_length, nqubits; correlations=connectivity_matrix, name="Random Walk Error Model")
-        error_patterns = sample_errors(errormodel, nqubits, samples_per_error_rate)
-        # Turn Y errors (2) into Z (1) and turn X errors (1) into I (0) for training the Z decoder.
-        # Apply the following transformations to ensure we have only I and Z errors: 1 -> 0, 2 -> 1, 3 -> 1.
-        error_patterns[error_patterns .== 1] .= 0
-        error_patterns[error_patterns .== 2] .= 1
-        error_patterns[error_patterns .== 3] .= 1
-        # Save the generated error patterns to a file
-        output_errors_file = "$(output_errors_dir)/test_error_patterns_Z_p_$(randomwalk_per_qubit_error_prob)_nb_$(randomwalk_length).txt"
-        writedlm(output_errors_file, error_patterns', ' ')
-        push!(output_error_files, output_errors_file)
-        # Print the command to run the test with this error patterns file
-        println("julia --project=./../ neural_bp_experiments.jl " *
-                "--codename hamming " *
-                "--n_hidden_layers 50 " *
-                "--n_epochs 5 " *
-                "--batch_size 32 " *
-                "--retrain false " *
-                "--train randomwalk_training_data.txt " *
-                "--test test_error_patterns_Z_p_$(randomwalk_per_qubit_error_prob)_nb_$(randomwalk_length).txt " *
-                "--correlation_strength 0.5")
-        println("echo \"Testing done for p_$(randomwalk_per_qubit_error_prob)_nb_$(randomwalk_length)\" >&2")
-    end
-    return output_error_files
-end
-
-function generate_regenerative_training_data(
-    prefix::String,
-    regenerative_block_sizes::AbstractVector{Int},
-    regenerative_block_probabilities::AbstractVector{Float64},
-    regenerative_error_probs_within_block::AbstractVector{Float64},
-    samples_per_error_rate::Int;
-    output_errors_file::String="./../data/hamming/regenerative_training_data.txt"
-)::String
-    """
-    Generate training data for the Regenerative error model.
-    The training data consists of error patterns generated according to the Regenerative error model for a small range of error parameters.
-    """
-    # Load the parity-check matrix and the connectivity matrix for the code
-    parity_check_matrix = readdlm("$(prefix)/HX.txt", Int)
-    # connectivity_matrix = readdlm("$(prefix)/connectivity_matrix.txt", Int)
-
-    # Determine the number of qubits and the number of error patterns to generate
-    nqubits = size(parity_check_matrix, 2)
-    error_rates = [
-        (block_size, block_prob, error_prob_within_block) 
-        for block_size in regenerative_block_sizes 
-        for block_prob in regenerative_block_probabilities 
-        for error_prob_within_block in regenerative_error_probs_within_block
+    parity_check_matrix::Matrix{Int} = readdlm(joinpath(prefix, "HX.txt"), Int)
+    connectivity_matrix::Matrix{Int} = readdlm(joinpath(prefix, "connectivity_matrix.txt"), Int)
+    n_qubits::Int = size(parity_check_matrix, 2)
+    error_rates::Vector{Tuple{Float64, Float64}} = [
+        (per_qubit_error_prob, neighbour_error_prob)
+        for per_qubit_error_prob in ballistic_per_qubit_error_probs
+        for neighbour_error_prob in ballistic_neighbour_error_probs
     ]
-    n_error_rates = length(error_rates)
-    nsamples = n_error_rates * samples_per_error_rate
+    n_samples::Int = length(error_rates) * samples_per_error_rate
+    standard_deviations_tag::String = fmt_probs(per_qubit_error_prob_std, neighbour_error_prob_std)
 
-    # Define the error model and generate error patterns
-    error_patterns = zeros(Int, nsamples, nqubits)
+    z_errors::Matrix{Int} = zeros(Int, n_qubits, n_samples)
+    for (rate_index, (per_qubit_error_prob, neighbour_error_prob)) in enumerate(error_rates)
+        model_directory::String = joinpath(
+            error_models_directory,
+            "ballistic_" * fmt_probs(per_qubit_error_prob, neighbour_error_prob) * "_std_" * standard_deviations_tag)
+        error_model::BallisticErrorModel = BallisticErrorModel(
+            model_directory;
+            correlations = connectivity_matrix,
+            nqubits = n_qubits,
+            per_qubit_error_prob_mean = per_qubit_error_prob,
+            per_qubit_error_prob_std = per_qubit_error_prob_std,
+            neighbour_error_prob_mean = neighbour_error_prob,
+            neighbour_error_prob_std = neighbour_error_prob_std
+        )
+        print_error_model_info(error_model)
 
-    # Iterate over all combinations of error parameters
-    for (i, (block_size, block_prob, error_prob_within_block)) in enumerate(error_rates)
-        errormodel = RegenerativeErrorModel(block_size, block_prob, error_prob_within_block, nqubits; name="Regenerative Error Model")
-        start_index = (i - 1) * samples_per_error_rate + 1
-        end_index = i * samples_per_error_rate
-        error_patterns[start_index:end_index, 1:nqubits] = sample_errors(errormodel, nqubits, samples_per_error_rate)
+        pauli_errors::Matrix{Int} = sample_errors(error_model, n_qubits, samples_per_error_rate)
+        first_column::Int = (rate_index - 1) * samples_per_error_rate
+        for sample in 1:samples_per_error_rate
+            # (X component, Z component) of the Pauli vector: the Z decoder sees the
+            # second, 1 for Y and Z, 0 for I and X.
+            z_component::Vector{Int} = last(separate_error_components(pauli_errors[sample, :]))
+            z_errors[:, first_column + sample] = z_component
+        end
     end
 
-    # Turn Y errors (2) into Z (1) and turn X errors (1) into I (0) for training the Z decoder.
-    # Apply the following transformations to ensure we have only I and Z errors: 1 -> 0, 2 -> 1, 3 -> 1.
-    error_patterns[error_patterns .== 1] .= 0
-    error_patterns[error_patterns .== 2] .= 1
-    error_patterns[error_patterns .== 3] .= 1
-
-    # Save the generated error patterns to a file
-    writedlm(output_errors_file, error_patterns', ' ')
-
+    writedlm(output_errors_file, z_errors, ' ')
     return output_errors_file
-end
-
-function generate_regenerative_testing_data(
-    prefix::String,
-    regenerative_block_sizes::AbstractVector{Int},
-    regenerative_block_probabilities::AbstractVector{Float64},
-    regenerative_error_probs_within_block::AbstractVector{Float64},
-    samples_per_error_rate::Int;
-    output_errors_dir::String="./../data/hamming"
-)::Vector{String}
-    """
-    Generate testing data for the Regenerative error model.
-    The testing data consists of error patterns generated according to the Regenerative error model for a small range of error parameters.
-    """
-    # Load the parity-check matrix and the connectivity matrix for the code
-    parity_check_matrix = readdlm("$(prefix)/HX.txt", Int)
-    # connectivity_matrix = readdlm("$(prefix)/connectivity_matrix.txt", Int)
-
-    # Determine the number of qubits
-    nqubits = size(parity_check_matrix, 2)
-    error_rates = [
-        (block_size, block_prob, error_prob_within_block) 
-        for block_size in regenerative_block_sizes 
-        for block_prob in regenerative_block_probabilities 
-        for error_prob_within_block in regenerative_error_probs_within_block
-    ]
-
-    output_error_files = String[]
-
-    # Iterate over all combinations of error parameters
-    for (block_size, block_prob, error_prob_within_block) in error_rates
-        errormodel = RegenerativeErrorModel(block_size, block_prob, error_prob_within_block, nqubits; name="Regenerative Error Model")
-        error_patterns = sample_errors(errormodel, nqubits, samples_per_error_rate)
-
-        # Turn Y errors (2) into Z (1) and turn X errors (1) into I (0) for training the Z decoder.
-        # Apply the following transformations to ensure we have only I and Z errors: 1 -> 0, 2 -> 1, 3 -> 1.
-        error_patterns[error_patterns .== 1] .= 0
-        error_patterns[error_patterns .== 2] .= 1
-        error_patterns[error_patterns .== 3] .= 1
-
-        # Save the generated error patterns to a file
-        output_errors_file = "$(output_errors_dir)/test_error_patterns_Z_bs_$(block_size)_bp_$(block_prob)_epb_$(error_prob_within_block).txt"
-        writedlm(output_errors_file, error_patterns', ' ')
-        push!(output_error_files, output_errors_file)
-
-        # Print the command to run the test with this error patterns file
-        println("julia --project=./../ neural_bp_experiments.jl " *
-                "--codename hamming " *
-                "--n_hidden_layers 50 " *
-                "--n_epochs 5 " *
-                "--batch_size 32 " *
-                "--retrain false " *
-                "--train regenerative_training_data.txt " *
-                "--test test_error_patterns_Z_bs_$(block_size)_bp_$(block_prob)_epb_$(error_prob_within_block).txt " *
-                "--correlation_strength 0.5")
-        println("echo \"Testing done for bs_$(block_size)_bp_$(block_prob)_epb_$(error_prob_within_block)\" >&2")
-    end
-
-    return output_error_files
 end

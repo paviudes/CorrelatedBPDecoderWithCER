@@ -239,7 +239,7 @@ julia --project="./../" neural_bp_experiments.jl \
     --codename "${CODENAME}" \
     --n_hidden_layers "${N_HIDDEN_LAYERS}" \
     --hyperparams "${TOML_NAME}" \
-    --correlation_strengths_file "${CER_FILE}" \
+    --cer_data "${CER_FILE}" \
     --quiet false \
     --train "${TRAIN_FILE}"
 
@@ -266,7 +266,7 @@ julia --project="./../" neural_bp_experiments.jl \
     --codename "${CODENAME}" \
     --n_hidden_layers "${N_HIDDEN_LAYERS}" \
     --hyperparams "${TOML_NAME}" \
-    --correlation_strengths_file "${CER_FILE}" \
+    --cer_data "${CER_FILE}" \
     --quiet false \
     --train "${TRAIN_FILE}" \
     --test "${TEST_FILE}"

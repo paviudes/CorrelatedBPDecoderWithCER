@@ -19,8 +19,6 @@ Contents:
 
 - `error_analysis.jl` — error-weight and CER-correlation analysis (`--analysis`).
 - `neural_vs_standard.jl` — neural-vs-standard comparison helpers.
-- `explicit_errors.jl` — explicit error-model driver (also `include`d by
-  `../quantum_BP_test.jl` as `misc/explicit_errors.jl`).
 - `reformat_standard_bp_failures.py` — aggregate per-p BP-OSD failure files into
   the standard-decoder results format.
 - `rename_to_padded_pq.py` — one-shot on-disk filename padding / `_ballistic`

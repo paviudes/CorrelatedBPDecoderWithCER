@@ -752,19 +752,8 @@ function _overlay_toml!(parsed_args::Dict, toml_path::String)::Dict
     unknown_keys::Vector{String} = sort([key for key in keys(settings) if !haskey(parsed_args, key)])
     if !isempty(unknown_keys)
         valid_keys::Vector{String} = sort([key for key in keys(parsed_args) if key != "settings"])
-        removed_keys::Vector{String} = filter(key -> key in ("pvals", "qvals", "n_samples", "error_model",
-                                                             "train_p", "train_sigma", "test_pvals", "test_sigmas",
-                                                             "train_pair", "train_sample", "test_sample"),
-                                              unknown_keys)
-        removed_note::String = ""
-        if !isempty(removed_keys)
-            removed_note = "\n$(join(removed_keys, ", ")) belonged to an older settings format. Datasets are given " *
-                           "by their numbers now: train_instance = [0.0015, 0.003, 1] (p, sigma, sample) for " *
-                           "training; test_pairs = [[0.0001, 0.0], [0.0001, 0.0001], ...] at test_samples = [1] " *
-                           "for testing (bash submit.sh writes a fresh file)."
-        end
         throw(ArgumentError("Unknown key(s) in settings TOML $(toml_path): $(join(unknown_keys, ", ")).\n" *
-                            "Valid keys are: $(join(valid_keys, ", "))." * removed_note))
+                            "Valid keys are: $(join(valid_keys, ", "))."))
     end
 
     for (key, val) in settings

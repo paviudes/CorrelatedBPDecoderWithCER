@@ -437,9 +437,7 @@ function forward_pass_gpu(
                 budget_bytes = Int(CorrelatedBPDecoderWithCER.Metal.device().maxBufferLength) ÷ 4
             elseif GPU_AVAILABLE && CorrelatedBPDecoderWithCER.CUDA_LOADED
                 # Free VRAM in bytes on the current device; a quarter of it, so the
-                # per-layer intermediates and weights still fit. CUDA.jl 6 removed
-                # the old name, `available_memory`, and the catch below then fell
-                # back to 1 GB without a word.
+                # per-layer intermediates and weights still fit.
                 budget_bytes = CorrelatedBPDecoderWithCER.CUDA.free_memory() ÷ 4
             end
         catch device_query_error

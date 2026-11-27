@@ -46,7 +46,7 @@ train_cer() {
         --n_hidden_layers 90 \
         --hyperparams hyperparams_epochs_5_sq.toml \
         --quiet true \
-        --correlation_strengths_file correlated_weights_p_${1}_s_1_sq_priors.txt \
+        --cer_data correlated_weights_p_${1}_s_1_sq_priors.txt \
         --train train_p_0.0005_s_1.txt \
         --diagnose true
     echo "Done 2/4"
@@ -59,7 +59,7 @@ test_cer() {
         --n_hidden_layers 90 \
         --hyperparams hyperparams_epochs_5_sq.toml \
         --quiet false \
-        --correlation_strengths_file correlated_weights_p_${1}_s_1_sq_priors.txt \
+        --cer_data correlated_weights_p_${1}_s_1_sq_priors.txt \
         --train train_p_${1}_s_1.txt \
         --test  test_p_${1}_s_1.txt \
         --diagnose true

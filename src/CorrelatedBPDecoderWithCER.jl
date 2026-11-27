@@ -97,7 +97,7 @@ import Base: eltype, length, sort!
 
 # Core data structures and graph representations
 include("tanner_graph.jl")
-export TannerGraph, print_tanner_graph, QuantumCode, measure_syndrome, print_code_info
+export TannerGraph, print_tanner_graph
 
 # Configuration constants
 export use_gpu, gpu_active, GPU_BACKEND, METAL_LOADED, CUDA_LOADED
@@ -106,12 +106,24 @@ export use_gpu, gpu_active, GPU_BACKEND, METAL_LOADED, CUDA_LOADED
 include("hypergraph_product_code.jl")
 export get_hypergraph_product_code_H
 
-# Error models and sampling
+# Error models and sampling; the ballistic model as a seed vector V and a flip
+# matrix A, kept in error_model.json, with its CER marginals in closed form
 include("error_model.jl")
-export ErrorModel, IIDErrorModel, sample_error, print_error_model_info, 
-       separate_error_components, join_error_components, BallisticErrorModel, 
-       ExplicitErrorModel, sample_errors, sweep_error_parameters, assign_error_model,
-       RandomWalkErrorModel, RegenerativeErrorModel
+export ErrorModel, BallisticErrorModel, sample_error, sample_errors,
+       print_error_model_info, separate_error_components,
+       UNIFORM_PAULI_COMPONENT_PROBABILITY,
+       BallisticNoise, generate_ballistic_noise, read_ballistic_error_model,
+       BALLISTIC_ERROR_MODEL_FILENAME,
+       single_qubit_error_probability, single_qubit_error_probabilities,
+       pair_error_free_probability, two_qubit_joint_probabilities,
+       get_cer_single_qubit_marginals, get_cer_two_qubit_marginals
+
+# CER marginals estimated from a sample of binary error patterns
+include("empirical_cer.jl")
+export coupling_from_joint_probabilities, DEFAULT_COUPLING_EPSILON,
+       empirical_single_qubit_error_rate, empirical_single_qubit_error_rates,
+       empirical_two_qubit_joint_probabilities, empirical_two_qubit_coupling,
+       empirical_two_qubit_couplings
 
 # Data collection and postprocessing
 include("postprocessing.jl")
@@ -125,20 +137,14 @@ export NeuralBPDecoderStatistics, collect_decoder_statistics, collect_standard_d
 include("hamming.jl")
 export generate_Hamming_Parity_Check_Matrix
 
-# Quantum code operations
-include("quantum_code.jl")
-export ClassicalCode, QuantumCode, measure_syndrome_quantum_code, 
-       print_quantum_code_info, quantum_belief_propagation_decoder, is_valid
-
 # Belief propagation algorithms
 include("bp_algo.jl")
-export BPSettings, print_bp_settings, belief_propagation_decoder, 
-       save_bp_settings, load_bp_settings, is_decoder_failure, 
+export BPSettings, save_bp_settings, load_bp_settings, is_decoder_failure,
        trim_constraints, run_bp
 
 # Command line interface
 include("command_line.jl")
-export parse_command_line_args_BP, parse_command_line_args_NN, print_arguments, generate_runs, parse_hyper_parameters, disable_retrain_in_hyperparams,
+export parse_command_line_args_NN, print_arguments, parse_hyper_parameters, disable_retrain_in_hyperparams,
        hyperparameter_seed, seed_tag_for, apply_training_seed!
 
 # Correlation-adapted check node. BEFORE neuralbase.jl, whose `NeuralBPBase`
@@ -194,9 +200,7 @@ export GPUBackwardState, build_gpu_backward_state, release_gpu_backward_state!,
 
 include("legacy.jl") # these are solely for debugging and testing, not intended for external use.
 export forward_pass, c2v_to_v2c, v2c_to_c2v, readout,
-       StandardBPDecoderStatistics, check_valid_fields_StandardBPDecoderStatistics,
-       extract_collected_data, collect_decoder_statistics_correlated,
-       collect_standard_decoder_statistics_correlated
+       collect_decoder_statistics_correlated
 
 # Console output. `print_info` is the one to use: a plain print, safe alongside
 # Enzyme. `BracketedConsoleLogger` is defined but NOT installed — installing a
@@ -213,10 +217,9 @@ export print_neuralbp_info, print_neuralbp_summary, print_simulation_results_to_
 include("log_model.jl")
 export load_trained_neuralbp_model, save_trained_neuralbp_model, load_base_BP_model
 
-# Extraction and saving/loading of weights for BP
+# Reading a weights file
 include("nbp_weights.jl")
-export save_trained_weights, extract_weights_for_BP, save_extracted_weights_for_BP,
-       load_extracted_weights_for_BP, load_trained_weights
+export load_trained_weights
 
 # The base loss: the per-check residue options with their derivatives, the
 # batch base loss and its gradient. BEFORE loss.jl, which combines it over layers.
@@ -227,7 +230,7 @@ export compute_base_loss, compute_base_loss_gradient, smooth_loss, sine_residue_
 
 # Loss functions
 include("loss.jl")
-export compute_loss, base_loss_per_layer, compute_smooth_loss_from_llrs, softmin_loss,
+export compute_loss, base_loss_per_layer, softmin_loss,
        combine_layer_losses, combine_layer_losses_gradient, loss_layer_selection_code,
        loss_layer_selection_name, ramp_layer_weight, ramp_loss,
        LOSS_LAYERS_SOFTMIN, LOSS_LAYERS_LAST, LOSS_LAYERS_MEAN, LOSS_LAYERS_RAMP,

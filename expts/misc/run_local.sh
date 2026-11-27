@@ -151,9 +151,6 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --jobs)       JOBS="${2:-}"; shift ;;
         --jobs=*)     JOBS="${1#*=}" ;;
-        --layers|--layers=*)
-            echo "--layers was removed: the network is unrolled to 90 layers, always (as in sweep_hyperparams.sh)." >&2
-            exit 2 ;;
         --warmup)     WARMUP="${2:-}"; shift ;;
         --warmup=*)   WARMUP="${1#*=}" ;;
         --design)     DESIGN="${2:-}"; DESIGN_GIVEN=1; shift ;;

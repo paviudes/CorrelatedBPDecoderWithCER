@@ -10,8 +10,7 @@
 #
 # with  <key> = p_<p>_sig_<sigma>_s_<sample>, e.g. p_0.0015_sig_0.003_s_1. The
 # numbers are written the way the Python data generator writes them (its repr):
-# 0.0015, 0.003, 0.0. This replaces the old "Ising" (p_..._q_..., zero-padded)
-# and "Circuit" (p_...) conventions, which this pipeline no longer reads.
+# 0.0015, 0.003, 0.0.
 #
 # A submission TRAINS on one dataset instance, (p, sigma, sample), and TESTS
 # every trained model on a list of (p, sigma) pairs at a list of samples. p and
