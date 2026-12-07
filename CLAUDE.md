@@ -3240,6 +3240,30 @@ first, with an error model whose marginals are known in closed form.
     would stop after one.
   - Only training needs GNU parallel, so `--test-only` works without it installed.
 
+- **`bash misc/run_sweep_local.sh sweeps/<sweep>.toml [--jobs N] [--train-only |
+  --test-only | --dry-run] [--gpu-memory 6G]`** (2026-12-06): any sweep file with
+  `cluster = "laptop"` on the laptop — the generator's points, trained `--jobs` at a
+  time on the CPU (GNU parallel, USE_GPU=0), then `retrain = false` in this sweep's
+  TOMLs, every model checked by name (`hp_sweep_models_<ts>.txt`), this sweep's old
+  results removed, and the tests run one at a time on Metal with live output. First
+  use: `sweeps/p0p0007_sig0p007_local.toml` on `data/72q_BB_cycles_1` (p = 0.0007,
+  σ = 0.007, samples 1–3; cut on the user's request to enriched α* ≈ 0.69 vs no-CER,
+  trained on sample 1, seed 1 = 2 trainings, each tested on samples 1–3 = 6 tests;
+  the first draft trained on every sample with 2 seeds, 12 + 12, too slow on the
+  laptop). That folder's CER files are `couplings_<key>.txt`
+  with a `# <key>` header; `correlated_weights_<key>.txt` are symbolic links to them,
+  and `parse_cer_data` now skips `#` lines. Verified with stub julia / parallel: 12/12
+  trainings and tests, `--test-only` reruns after clearing 12 stale results, a missing
+  model refuses testing.
+- **The same data on Trillium: `sweeps/p0p0007_sig0p007_fwb.toml`** (2026-12-07):
+  trained on sample 1, tested on samples 1–3; arms `_cer_enr_fwb<λ>` (priors +
+  couplings, α* = 0.6743 learned), `_cer_fwb<λ>` (priors only, tanh), `_nocer_fwb<λ>`
+  (flat 0.1) × λ ∈ {1, 2, 3, 4, 6} × seeds 1–3 = 45 trainings (16 tasks, at most one
+  enriched point each), 135 tests (17 tasks of 8). The user renamed the folder's CER
+  files to `correlated_weights_<key>.txt` (plain files; the links are gone). Verified
+  with stubs: generation exits 0 (ramp-warmup note, depot warning), 16/16 train and
+  17/17 test tasks exit 0, 45 models, 135 results, the no-CER TOMLs tanh with use_CER
+  = false.
 - `python3 misc/cleanup.py --workdir <codename> [--dry-run|--yes]` resets a run dir
   to its inputs. Rules are one table (`RULES`): logs/ cluster/ emptied; results/
   emptied **except `*.txt`** (since 2026-10-20: the dataset ships its reference

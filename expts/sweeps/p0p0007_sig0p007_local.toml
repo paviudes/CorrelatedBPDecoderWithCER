@@ -1,0 +1,55 @@
+# =============================================================================
+# p0p0007_sig0p007_local.toml -- CER (enriched) vs no-CER on data/72q_BB_cycles_1,
+# run on the laptop with misc/run_sweep_local.sh.
+#
+# DATA: p = 0.0007, sigma = 0.007 (= 10p), samples 1-3: three "chips", each with its
+# own training, test and couplings file. Both models are trained on sample 1 and
+# tested on all three samples (each test with its own sample's couplings file), so
+# samples 2 and 3 are other devices than the training one.
+# The couplings files are named couplings_<key>.txt; the generator and the jobs read
+# correlated_weights_<key>.txt, which are symbolic links to them (made 2026-12-06).
+#
+# POINTS: {CER: per-qubit priors + enriched check node at alpha* of sample 1,
+# learned; no-CER: uniform priors, tanh} x seed 1 = 2 trainings (they run side by
+# side), 6 tests. Adding seed 2 costs no training time (4 trainings run at once) but
+# doubles the tests. One optimizer arm, ramp loss + commit first; everything else from
+# models/hyperparams_baseline.toml (lr 1e-3, init 0.1, 10 epochs x 500 updates of
+# 20, the Poisson(3) 10k training set).
+#
+# RUN (from expts/):
+#     bash misc/run_sweep_local.sh sweeps/p0p0007_sig0p007_local.toml
+# trains 4 at a time on the CPU (--jobs 8 for 8 at once, if the RAM allows ~2.5 GB
+# per training), then tests one at a time on Metal.
+#
+# NAMES: run tags _cer_enr_rampfirst and _nocer_rampfirst (the no-CER weights carry
+# the code's own _no_cer infix before the tag), then _seed_<n>.
+#
+# AFTERWARDS, per test sample:
+#     python3 misc/compare_sweep_arms.py --workdir 72q_BB_cycles_1 \
+#         --train-key p_0.0007_sig_0.007_s_1 --arms _nocer_rampfirst _cer_enr_rampfirst
+#
+# KEEP EACH ARRAY ON ONE LINE: the generator reads a key with grep | head -1.
+# =============================================================================
+
+cluster          = "laptop"
+workdir          = "./../data"
+codename         = "72q_BB_cycles_1"
+
+datasets         = ["p_0.0007_sig_0.007_s_1"]
+ref_datasets     = []
+test_keys        = ["p_0.0007_sig_0.007_s_1", "p_0.0007_sig_0.007_s_2", "p_0.0007_sig_0.007_s_3"]
+
+base_hyperparams = "hyperparams_baseline.toml"
+seeds            = [1]
+
+include_nocer    = true
+single_qubit_rescale = 0.1
+check_node_arms  = ["enriched:alpha_star:learn"]
+optimizer_arms   = ["rampfirst:loss_layer_selection=ramp,commit_layer_rule=first"]
+
+# One "task" each: there is no array on the laptop. The walltimes only satisfy the
+# generator's preflight.
+train_array_tasks = 1
+train_wall_time  = "24:00:00"
+test_array_tasks = 1
+test_wall_time   = "24:00:00"

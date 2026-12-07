@@ -361,7 +361,10 @@ function parse_cer_data(correlation_strengths_file::String; verbose::Bool = true
     open(correlation_strengths_file, "r") do io
         for raw_line in eachline(io)
             line = strip(raw_line)
-            isempty(line) && continue
+            # Blank lines and "#" comments (a header naming the key, say) are skipped.
+            if isempty(line) || startswith(line, "#")
+                continue
+            end
 
             if startswith(line, "(")
                 # (b): two-qubit "(i, j) : v" line.

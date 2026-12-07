@@ -1,0 +1,69 @@
+# =============================================================================
+# p0p0007_sig0p007_fwb.toml -- sweep_hyperparams.sh settings for Trillium:
+# failure_weight_boundary x {CER with couplings, CER priors only, no-CER} on
+# data/72q_BB_cycles_1.
+#
+# DATA: p = 0.0007, sigma = 0.007 (= 10p), samples 1-3 (three chips). Every model is
+# trained on sample 1 and tested on samples 1, 2 and 3, each test with its own
+# sample's couplings file. correlated_weights_<key>.txt are symbolic links to the
+# folder's couplings_<key>.txt; copy the folder to Trillium with the links kept
+# (rsync -a, or tar), or copy couplings_<key>.txt to correlated_weights_<key>.txt
+# there.
+#
+# ARMS:
+#   _cer_enr_fwb<l>  per-qubit CER priors + the pair couplings in the check node
+#                    (enriched, alpha starting at alpha* of sample 1, learned)
+#   _cer_fwb<l>      per-qubit CER priors only (tanh check node)
+#   _nocer_fwb<l>    flat prior 0.1 on every qubit, tanh (the code's own _no_cer
+#                    infix sits before the tag in the weights and results names)
+# x failure_weight_boundary lambda in {1, 2, 3, 4, 6} (the Poisson centre of the
+# 10k training set's error weights; nothing below lambda is excluded) x seeds 1-3
+# = 45 trainings, 135 tests. Ramp loss + commit first; everything else from the
+# folder's models/hyperparams_baseline.toml (lr 1e-3, init 0.1, 10 epochs x 500
+# updates of 20, training_samples = 10000).
+#
+# JOBS: 16 training tasks of 2-3 points (one wave each; 16, not 15, so that no task
+# holds only enriched points), 17 test tasks of 8.
+#
+# On Trillium's GPU login node (ssh trillium-gpu.alliancecan.ca, i.e. trig-login01),
+# from expts/ of the repository under $SCRATCH:
+#     module load StdEnv/2023 julia/1.12.5 cuda/12.6
+#     export JULIA_DEPOT_PATH="$SCRATCH/.julia:"
+#     bash misc/precompile_depot.sh          # src/ changed on 2026-12-06
+#     bash sweep_hyperparams.sh sweeps/p0p0007_sig0p007_fwb.toml
+# then the two sbatch lines it prints.
+#
+# AFTERWARDS, per check node, the five lambdas side by side (per test sample and
+# over all three):
+#     for node in _nocer_ _cer_ _cer_enr_; do
+#         python3 misc/compare_sweep_arms.py --workdir 72q_BB_cycles_1 \
+#             --train-key p_0.0007_sig_0.007_s_1 \
+#             --arms ${node}fwb3 ${node}fwb1 ${node}fwb2 ${node}fwb4 ${node}fwb6
+#     done
+# and the three nodes at one lambda: --arms _nocer_fwb3 _cer_fwb3 _cer_enr_fwb3.
+#
+# KEEP EACH ARRAY ON ONE LINE: the generator reads a key with grep | head -1.
+# =============================================================================
+
+cluster          = "trillium"        # clusters/trillium.toml: one H100 (a quarter node) per task
+workdir          = "./../data"
+codename         = "72q_BB_cycles_1"
+
+datasets         = ["p_0.0007_sig_0.007_s_1"]
+ref_datasets     = []
+test_keys        = ["p_0.0007_sig_0.007_s_1", "p_0.0007_sig_0.007_s_2", "p_0.0007_sig_0.007_s_3"]
+
+base_hyperparams = "hyperparams_baseline.toml"
+seeds            = [1, 2, 3]
+
+include_nocer    = true
+single_qubit_rescale = 0.1
+check_node_arms  = ["tanh", "enriched:alpha_star:learn"]
+loss_layer_selection = "ramp"
+commit_layer_rule    = "first"
+optimizer_arms   = ["fwb3:failure_weight_boundary=3", "fwb1:failure_weight_boundary=1", "fwb2:failure_weight_boundary=2", "fwb4:failure_weight_boundary=4", "fwb6:failure_weight_boundary=6"]
+
+train_array_tasks = 16
+train_wall_time  = "2:00:00"
+test_array_tasks = 17
+test_wall_time   = "1:00:00"
